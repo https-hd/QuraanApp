@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<link rel="canonical" href="./index.html" />
+<title>Al-Maktabah</title>
+<style>
+  html,body{margin:0;height:100%;background:#F8F5EE;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;place-items:center;color:#3A443E}
+  main{text-align:center;padding:24px;max-width:28rem}
+  h1{font-size:1.35rem;margin:0 0 .5rem;color:#0E3B3C}
+  p{margin:.4rem 0;line-height:1.5}
+  a{color:#0E3B3C;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <h1>Al-Maktabah</h1>
+  <p>Opening to the app&hellip;</p>
+  <p><a id="go" href="./index.html">Continue to Al-Maktabah &rarr;</a></p>
+</main>
+<script>
+(function () {
+  var loc = window.location;
+  var page = (loc.pathname.split('/').pop() || '').replace(/\.html$/i, '');
+  var dir = loc.pathname.replace(/[^/]*$/, '');
+  var q = loc.search || '';
+  var seg = (page === 'index' || page === 'home' || !page) ? '' : page;
+  var route = seg === '' ? '#/' : ('#/' + seg + q);
+  try {
+    var url = dir + 'index.html' + route;
+    loc.replace(url);
+    return;
+  } catch (e) {}
+  var go = document.getElementById('go');
+  if (go) go.href = dir + 'index.html' + (seg ? '#/' + seg : '#/');
+})();
+</script>
+</body>
+</html>

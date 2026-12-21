@@ -1,0 +1,1681 @@
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------
+     Helpers
+     ------------------------------------------------------------------ */
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmt(n) { return Number(n).toLocaleString('en-US'); }
+  function debounce(fn, ms) {
+    var t; return function () { var a = arguments, c = this; clearTimeout(t); t = setTimeout(function () { fn.apply(c, a); }, ms); };
+  }
+
+  /* Safe storage: sandboxed previews may block localStorage. */
+  var store = (function () {
+    var mem = {}, ok = false;
+    try { localStorage.setItem('__alm_t', '1'); localStorage.removeItem('__alm_t'); ok = true; } catch (e) { ok = false; }
+    return {
+      get: function (k, fallback) {
+        if (ok) { try { var v = localStorage.getItem(k); if (v != null) return JSON.parse(v); } catch (e) {} }
+        return (k in mem) ? mem[k] : fallback;
+      },
+      set: function (k, v) {
+        mem[k] = v;
+        if (ok) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+      }
+    };
+  })();
+
+  /* Arabic-aware search normalisation */
+  var RE_DIAC = /[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+  var RE_PUNCT = /[^a-z0-9\u0600-\u06FF\s]/g;
+  function norm(s) {
+    if (!s) return '';
+    return String(s).toLowerCase()
+      .replace(RE_DIAC, '')
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')   /* أ إ آ ٱ -> ا */
+      .replace(/\u0649/g, '\u064A')                        /* ى -> ي */
+      .replace(/\u0629/g, '\u0647')                        /* ة -> ه */
+      .replace(/\u0624/g, '\u0648').replace(/\u0626/g, '\u064A')
+      .replace(/[\u2019\u2018'`\u00B4]/g, '')
+      .replace(/[-\u2013\u2014]/g, ' ')
+      .replace(RE_PUNCT, ' ')
+      /* Latin transliteration folding so "Fatiha" finds "Al-Faatiha",
+         "Baqarah" finds "Al-Baqara", "Nur" finds "An-Noor", etc. */
+      .replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/ii/g, 'i')
+      .replace(/oo/g, 'u').replace(/uu/g, 'u')
+      .replace(/ph/g, 'f').replace(/ck/g, 'k')
+      .replace(/q/g, 'k').replace(/c/g, 'k').replace(/y/g, 'i')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function highlight(text, q) {
+    text = String(text == null ? '' : text);
+    if (!q) return esc(text);
+    var i = text.toLowerCase().indexOf(q.toLowerCase());
+    if (i < 0) return esc(text);
+    return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+  }
+  function snippet(text, q, radius) {
+    text = String(text == null ? '' : text);
+    radius = radius || 90;
+    var i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+    if (i < 0) return text.length > radius * 2 ? text.slice(0, radius * 2).trim() + '…' : text;
+    var start = Math.max(0, i - radius), end = Math.min(text.length, i + q.length + radius);
+    return (start > 0 ? '… ' : '') + text.slice(start, end).trim() + (end < text.length ? ' …' : '');
+  }
+
+  /* Icons */
+  var IC = {
+    search: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.4-3.4"/></svg>',
+    star: '<svg viewBox="0 0 40 40" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9.5" y="9.5" width="21" height="21"/><rect x="9.5" y="9.5" width="21" height="21" transform="rotate(45 20 20)"/><circle cx="20" cy="20" r="5"/></svg>',
+    book: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.2C10 4.8 7.6 4.2 4.5 4.2v14.6c3.1 0 5.5.6 7.5 2 2-1.4 4.4-2 7.5-2V4.2c-3.1 0-5.5.6-7.5 2z"/><path d="M12 6.2v14.6"/></svg>',
+    names: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.1 6 6.2 2.1-6.2 2.1-2.1 6-2.1-6-6.2-2.1 6.2-2.1z"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.2S4.8 15.8 4.8 10.2A3.9 3.9 0 0 1 12 7.7a3.9 3.9 0 0 1 7.2 2.5c0 5.6-7.2 10-7.2 10z"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 1 0 10.5 10.5z"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>',
+    x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    arrowR: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    arrowL: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+    check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+    eyeOff: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 4l16 16"/></svg>'
+  };
+
+  /* ------------------------------------------------------------------
+     State
+     ------------------------------------------------------------------ */
+  var state = {
+    names: [],          /* [{n, ar, tr, en, d}] */
+    quran: null,        /* {surahs:[…]} decoded lazily */
+    duas: [],
+    duaSource: 'local',
+    settings: Object.assign({ arSize: 2, showTl: true, showEn: true }, store.get('alm_settings', {})),
+    last: store.get('alm_last', null),
+    ui: { namesQ: '', surahQ: '', surahFilter: 'all', duasQ: '', duasCat: 'ALL', adminQ: '', adminCat: 'ALL', adminTab: 'duas' },
+    ayahIndex: null
+  };
+  var view = null, modalRoot = null, currentPath = null, modalOpen = false, modalPushed = false, skipPop = false, lastFocus = null;
+
+  /* ------------------------------------------------------------------
+     Theme
+     ------------------------------------------------------------------ */
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#0C1412' : '#F8F5EE');
+    var btn = $('#themeBtn');
+    if (btn) { btn.innerHTML = t === 'dark' ? IC.sun : IC.moon; btn.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'); }
+  }
+  function initTheme() {
+    var saved = store.get('alm_theme', null);
+    if (!saved) {
+      try { saved = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; }
+      catch (e) { saved = 'light'; }
+    }
+    applyTheme(saved);
+    var btn = $('#themeBtn');
+    if (btn) btn.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      store.set('alm_theme', next); applyTheme(next);
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     Data loading
+     ------------------------------------------------------------------ */
+  function loadNames() {
+    try {
+      var raw = window.ALM_NAMES;
+      state.names = raw.map(function (x, i) { return { n: i + 1, ar: x.ar, tr: x.tr, en: x.en, d: x.d }; });
+    } catch (e) { state.names = []; }
+  }
+
+  function b64ToBytes(b64) {
+    var bin = atob(b64), len = bin.length, out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  var quranPromise = null;
+  function loadQuran() {
+    if (state.quran) return Promise.resolve(state.quran);
+    if (quranPromise) return quranPromise;
+    quranPromise = (function () {
+      var b64 = String(window.ALM_QURAN_B64 || '').replace(/\s+/g, '');
+      var bytes = b64ToBytes(b64);
+      if (typeof DecompressionStream !== 'function' || typeof Response !== 'function') {
+        return Promise.reject(new Error('This browser is too old to open the Qur’an text. Please update your browser.'));
+      }
+      var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(stream).text().then(function (txt) {
+        var data = JSON.parse(txt);
+        state.quran = data;
+        return data;
+      });
+    })();
+    return quranPromise;
+  }
+
+  /* ------------------------------------------------------------------
+     Duas — stored on this device (works everywhere, including previews)
+     ------------------------------------------------------------------ */
+  function makeId() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  function localDuas() { return store.get('alm_duas', []); }
+  function setLocalDuas(list) { store.set('alm_duas', list); state.duas = list; }
+
+  function loadDuas() {
+    state.duaSource = 'local';
+    state.duas = localDuas();
+    return Promise.resolve();
+  }
+
+  function youtubeId(url) {
+    var m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(String(url || ''));
+    return m ? m[1] : null;
+  }
+  function validateDua(p) {
+    var out = {
+      title: String(p.title || '').trim(),
+      category: String(p.category || '').trim() || null,
+      arabic_text: String(p.arabic_text || '').trim(),
+      transliteration: String(p.transliteration || '').trim(),
+      english_translation: String(p.english_translation || '').trim(),
+      reference: String(p.reference || '').trim(),
+      youtube: String(p.youtube || '').trim() || null
+    };
+    if (!out.title) throw new Error('Please add a title for the dua.');
+    if (!out.arabic_text) throw new Error('Please add the Arabic text.');
+    if (!out.transliteration) throw new Error('Please add the transliteration.');
+    if (!out.english_translation) throw new Error('Please add the English translation.');
+    if (!out.reference) throw new Error('Please add a reference or source.');
+    if (out.youtube && !youtubeId(out.youtube)) throw new Error('That YouTube link does not look right. Paste a youtube.com or youtu.be link.');
+    return out;
+  }
+  function saveDua(payload, id) {
+    var row = validateDua(payload);
+    var list = localDuas(), now = new Date().toISOString();
+    if (id) {
+      var idx = -1;
+      for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
+      if (idx === -1) throw new Error('That dua no longer exists.');
+      list[idx] = Object.assign({}, list[idx], row, { updated_at: now });
+    } else {
+      list.unshift(Object.assign({ id: makeId(), created_at: now, updated_at: now }, row));
+    }
+    setLocalDuas(list);
+    return Promise.resolve();
+  }
+  function removeDua(id) {
+    setLocalDuas(localDuas().filter(function (d) { return d.id !== id; }));
+    return Promise.resolve();
+  }
+
+  /* ------------------------------------------------------------------
+     Toasts & modals
+     ------------------------------------------------------------------ */
+  function toast(msg, bad) {
+    var box = $('#toasts'); if (!box) return;
+    var el = document.createElement('div');
+    el.className = 'toast' + (bad ? ' bad' : '');
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(function () { el.classList.add('out'); }, 2600);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3000);
+  }
+
+  function openModal(html) {
+    lastFocus = document.activeElement;
+    modalRoot.innerHTML = html;
+    document.body.classList.add('modal-open');
+    modalOpen = true;
+    modalPushed = false;
+    try { history.pushState({ almModal: 1 }, ''); modalPushed = true; } catch (e) {}
+    var m = modalRoot.querySelector('.modal');
+    var f = m && (m.querySelector('[data-autofocus]') || m.querySelector('button, input, select, textarea, a[href]'));
+    if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+    return m;
+  }
+  function closeModal(fromPop) {
+    if (!modalOpen) return;
+    modalOpen = false;
+    modalRoot.innerHTML = '';
+    document.body.classList.remove('modal-open');
+    if (lastFocus && document.contains(lastFocus)) { try { lastFocus.focus({ preventScroll: true }); } catch (e) {} }
+    if (!fromPop && modalPushed) { skipPop = true; try { history.back(); } catch (e) { skipPop = false; } }
+    modalPushed = false;
+  }
+  function modalShell(inner, cls, label) {
+    return '<div class="modal-backdrop" data-backdrop><div class="modal ' + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(label || '') + '" tabindex="-1">' +
+      '<button type="button" class="modal-x" data-close aria-label="Close">' + IC.x + '</button>' + inner + '</div></div>';
+  }
+  function bindModalBasics() {
+    modalRoot.addEventListener('click', function (e) {
+      if (e.target.closest('[data-close]')) { closeModal(false); return; }
+      if (e.target.hasAttribute('data-backdrop')) closeModal(false);
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && modalOpen) { e.preventDefault(); closeModal(false); return; }
+    if (e.key === 'Tab' && modalOpen) {
+      var m = modalRoot.querySelector('.modal'); if (!m) return;
+      var f = $$('button, [href], input, select, textarea', m).filter(function (el) { return !el.disabled && el.offsetParent !== null; });
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    if (e.key === '/' && !modalOpen && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) {
+      var hs = $('#homeSearch');
+      if (hs) { e.preventDefault(); hs.focus(); }
+    }
+  });
+
+  /* ------------------------------------------------------------------
+     Navigation — single-page app with hash routing
+     ------------------------------------------------------------------ */
+  var DEFAULT_ROUTE = '#/';
+  function currentHash() { return location.hash || DEFAULT_ROUTE; }
+  function routeQuery(hash) {
+    var h = String(hash || '').replace(/^#/, '');
+    var i = h.indexOf('?');
+    return new URLSearchParams(i < 0 ? '' : h.slice(i + 1));
+  }
+  function appParams() { return routeQuery(currentHash()); }
+  function currentPageName() {
+    var h = currentHash().replace(/^#/, '');
+    var i = h.indexOf('?');
+    var path = (i < 0 ? h : h.slice(0, i)).replace(/^\//, '');
+    var seg = path.split('/')[0];
+    if (!seg || seg === 'home' || seg === '') return 'home';
+    return seg;
+  }
+  function toHashRoute(href) {
+    if (!href) return DEFAULT_ROUTE;
+    href = String(href).trim();
+    if (href.charAt(0) === '#') return href;                 // already a hash route
+    if (/^(https?:|mailto:|tel:|javascript:|data:)/i.test(href)) return href; // external / special
+    var q = href.indexOf('?');
+    var path = (q < 0 ? href : href.slice(0, q)).replace(/^\//, '').replace(/\.html$/i, '');
+    var query = q < 0 ? '' : href.slice(q);                  // '?...' or ''
+    var file = path.split('/')[0].toLowerCase();
+    var map = { 'index': '/', 'home': '/', '': '/', 'names': '/names', 'quran': '/quran', 'juz': '/juz', 'surah': '/surah', 'duas': '/duas', 'admin': '/admin' };
+    var route = map.hasOwnProperty(file) ? map[file] : '/';
+    return (route === '/') ? '#/' + (query || '') : '#' + route + (query || '');
+  }
+  function go(hrefOrRoute) {
+    var route = toHashRoute(hrefOrRoute);
+    if (/^(https?:)/i.test(route)) { window.location.href = hrefOrRoute; return; } // external: full redirect
+    if (route === currentHash()) { renderPage(); return; }
+    location.hash = route;
+  }
+  function setActiveTab(tab) {
+    $$('.tab').forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('data-tab') === tab); });
+  }
+  function renderPage() {
+    var params = appParams();
+    var page = currentPageName();
+    var routePage = (page === 'surah' || page === 'juz') ? 'quran' : page;
+    setActiveTab(routePage);
+    try {
+      if (page === 'home') renderHome();
+      else if (page === 'names') {
+        renderNames();
+        var nn = parseInt(params.get('n'), 10);
+        if (nn >= 1 && nn <= 99) setTimeout(function () { openNameModal(nn); }, 30);
+      }
+      else if (page === 'quran') renderQuranIndex();
+      else if (page === 'juz') {
+        var jn = parseInt(params.get('j'), 10);
+        if (!(jn >= 1 && jn <= 30)) { go('/quran'); return; }
+        renderJuz(jn);
+      }
+      else if (page === 'surah') {
+        var sn = parseInt(params.get('s'), 10), sa = parseInt(params.get('a'), 10);
+        if (!(sn >= 1 && sn <= 114)) { go('/quran'); return; }
+        renderSurah(sn, sa > 0 ? sa : null);
+      }
+      else if (page === 'duas') renderDuas();
+      else if (page === 'admin') renderAdmin();
+      else renderHome();
+    } catch (err) {
+      view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Something went wrong</h2><p class="empty-sub">' + esc(err && err.message) + '</p><a class="btn btn-primary" href="index.html">Back to home</a></div></div>';
+    }
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  window.addEventListener('hashchange', function () { renderPage(); });
+  window.addEventListener('popstate', function () {
+    if (skipPop) { skipPop = false; return; }
+    if (modalOpen) closeModal(true);
+  });
+  document.addEventListener('click', function (e) {
+    var t = e.target; if (!t || !t.closest) return;
+    var nc = t.closest('.name-card[data-name]');
+    if (nc) { openNameModal(parseInt(nc.getAttribute('data-name'), 10)); return; }
+    var on = t.closest('[data-open-name]');
+    if (on) {
+      e.preventDefault();
+      var n = parseInt(on.getAttribute('data-open-name'), 10);
+      if (modalOpen) closeModal(false);
+      go('names.html?n=' + n);
+      return;
+    }
+    var od = t.closest('[data-open-dua]');
+    if (od) {
+      e.preventDefault();
+      if (modalOpen) closeModal(false);
+      go('duas.html');
+      return;
+    }
+    var g = t.closest('[data-go]');
+    if (g) {
+      e.preventDefault();
+      if (modalOpen) closeModal(false);
+      go(g.getAttribute('data-go'));
+      return;
+    }
+    var a = t.closest('a');
+    if (!a) return;
+    var href = a.getAttribute('href');
+    if (!href) return;
+    if (/^(https?:|mailto:|tel:|javascript:|data:|#)/i.test(href.trim())) return;
+    if (a.target && a.target.toLowerCase() !== '_self' && a.target.toLowerCase() !== '') return;
+    e.preventDefault();
+    if (modalOpen) closeModal(false);
+    go(href);
+  });
+
+  /* ------------------------------------------------------------------
+     Search (names · surahs · ayat · duas)
+     ------------------------------------------------------------------ */
+  function fieldScore(q, pairs) {
+    /* variants: exact fold, plus/without a trailing "h" (Baqara / Baqarah) */
+    var variants = [q];
+    if (/^[a-z0-9 ]+$/.test(q)) {
+      if (q.charAt(q.length - 1) === 'h') variants.push(q.slice(0, -1));
+      else variants.push(q + 'h');
+    }
+    var best = -1;
+    for (var i = 0; i < pairs.length; i++) {
+      var text = norm(pairs[i][0]); if (!text) continue;
+      for (var v = 0; v < variants.length; v++) {
+        var qv = variants[v];
+        var at = text.indexOf(qv); if (at === -1) continue;
+        var sc = pairs[i][1] - v; /* prefer the exact fold */
+        if (at === 0) sc += 20; else if (text.charAt(at - 1) === ' ') sc += 10;
+        if (text === qv) sc += 30;
+        if (sc > best) best = sc;
+      }
+    }
+    return best;
+  }
+  function searchNames(query, limit) {
+    var q = norm(query);
+    if (!q) return state.names.slice(0, limit || state.names.length);
+    var scored = [];
+    for (var i = 0; i < state.names.length; i++) {
+      var it = state.names[i], sc = fieldScore(q, [[it.tr, 10], [it.en, 8], [it.d, 4], [it.ar, 10]]);
+      if (/^\d+$/.test(q) && it.n === parseInt(q, 10)) sc = 100;
+      if (sc >= 0) scored.push({ it: it, sc: sc });
+    }
+    scored.sort(function (a, b) { return b.sc - a.sc || a.it.n - b.it.n; });
+    return scored.slice(0, limit || scored.length).map(function (x) { return x.it; });
+  }
+  function surahMatchesQuery(su, q) {
+    return fieldScore(q, [[su.en, 10], [su.t, 8], [su.ar, 10]]) >= 0 || (/^\d+$/.test(q) && su.n === parseInt(q, 10));
+  }
+  function ensureAyahIndex() {
+    if (state.ayahIndex) return state.ayahIndex;
+    var idx = [];
+    if (state.quran) {
+      state.quran.surahs.forEach(function (su) {
+        for (var i = 0; i < su.e.length; i++) {
+          idx.push({ s: su.n, a: i + 1, e: norm(su.e[i]), t: norm(su.tr[i]), ar: norm(su.a[i]) });
+        }
+      });
+    }
+    state.ayahIndex = idx;
+    return idx;
+  }
+  function searchAyat(query, limit) {
+    var q = norm(query);
+    if (!q || q.length < 3 || !state.quran) return [];
+    var idx = ensureAyahIndex(), hits = [];
+    for (var i = 0; i < idx.length; i++) {
+      var r = idx[i], sc = -1;
+      if (r.e.indexOf(q) !== -1) sc = 3;
+      else if (r.t.indexOf(q) !== -1) sc = 2;
+      else if (/(^| )/.test(q) && q.length > 2 && r.ar.indexOf(q) !== -1) sc = 1;
+      if (sc > 0) {
+        if ((' ' + r.e + ' ').indexOf(' ' + q) !== -1 || (' ' + r.t + ' ').indexOf(' ' + q) !== -1) sc += 5;
+        hits.push({ s: r.s, a: r.a, sc: sc });
+      }
+    }
+    hits.sort(function (a, b) { return b.sc - a.sc || a.s - b.s || a.a - b.a; });
+    return hits.slice(0, limit || 6);
+  }
+  function searchDuas(query, limit) {
+    var q = norm(query);
+    if (!q) return state.duas.slice(0, limit || state.duas.length);
+    var out = [];
+    state.duas.forEach(function (d) {
+      if (fieldScore(q, [[d.title, 10], [d.transliteration, 8], [d.english_translation, 6], [d.reference, 5], [d.category, 4], [d.arabic_text, 6]]) >= 0) out.push(d);
+    });
+    return out.slice(0, limit || out.length);
+  }
+  function parseRef(query) {
+    var m = /^(\d{1,3})\s*[:\s\/.,-]\s*(\d{1,3})$/.exec(query.trim());
+    if (!m || !state.quran) return null;
+    var s = parseInt(m[1], 10), a = parseInt(m[2], 10);
+    if (!(s >= 1 && s <= 114)) return null;
+    var su = state.quran.surahs[s - 1];
+    if (!(a >= 1 && a <= su.c)) return null;
+    return { s: s, a: a, name: su.en, meaning: su.t };
+  }
+  function runSearch(query) {
+    var q = query.trim();
+    if (q.length < 2) return null;
+    return {
+      q: q,
+      ref: parseRef(q),
+      names: searchNames(q, 5),
+      surahs: state.quran ? state.quran.surahs.filter(function (su) { return surahMatchesQuery(su, norm(q)); }).slice(0, 5) : [],
+      ayat: searchAyat(q, 5),
+      duas: searchDuas(q, 4)
+    };
+  }
+
+  /* ------------------------------------------------------------------
+     HOME
+     ------------------------------------------------------------------ */
+  function renderHome() {
+    var last = state.last;
+    var continueHtml = '';
+    if (last && last.s && state.quran) {
+      var su = state.quran.surahs[last.s - 1];
+      if (su) {
+        continueHtml =
+          '<a class="continue" href="surah.html?s=' + su.n + '&a=' + (last.a || 1) + '">' +
+            '<span class="continue-ic">' + IC.book + '</span>' +
+            '<span class="continue-txt">' +
+              '<span class="eyebrow">Continue reading</span>' +
+              '<span class="continue-title">Surah ' + su.n + ' · ' + esc(su.en) + ' — Ayah ' + (last.a || 1) + '</span>' +
+            '</span>' +
+            '<span class="continue-go">' + IC.arrowR + '</span>' +
+          '</a>';
+      }
+    }
+    var duaCount = state.duas.length;
+    view.innerHTML =
+      '<section class="hero"><div class="container hero-in">' +
+        '<div class="hero-star">' + IC.star + '</div>' +
+        '<p class="eyebrow">Assalamu ‘alaykum</p>' +
+        '<h1 class="hero-title">Al-Maktabah</h1>' +
+        '<p class="hero-ar" lang="ar" dir="rtl">المكتبة</p>' +
+        '<p class="hero-sub">A quiet library for your day — the Noble Qur’an with translation, the 99 Names of Allah, and duas.</p>' +
+        '<div class="searchbox">' +
+          '<span class="searchbox-ic">' + IC.search + '</span>' +
+          '<input id="homeSearch" type="search" placeholder="Search surahs, ayat, names or duas…" autocomplete="off" aria-label="Search the library" />' +
+          '<span class="kbd">/</span>' +
+        '</div>' +
+        '<div id="homeResults" class="gresults hidden"></div>' +
+      '</div></section>' +
+      '<div class="container home-body">' +
+        continueHtml +
+        '<div class="coll-grid">' +
+          '<a class="coll card" href="names.html">' +
+            '<span class="coll-ic">' + IC.names + '</span>' +
+            '<h2 class="coll-title">99 Names of Allah</h2>' +
+            '<p class="coll-desc">The most beautiful names, with their meanings.</p>' +
+            '<span class="coll-meta">Explore ' + IC.arrowR + '</span>' +
+          '</a>' +
+          '<a class="coll card" href="quran.html">' +
+            '<span class="coll-ic">' + IC.book + '</span>' +
+            '<h2 class="coll-title">The Noble Qur’an</h2>' +
+            '<p class="coll-desc">All 114 surahs and 6,236 ayat — Arabic, transliteration and translation.</p>' +
+            '<span class="coll-meta">Read ' + IC.arrowR + '</span>' +
+          '</a>' +
+          '<a class="coll card" href="duas.html">' +
+            '<span class="coll-ic">' + IC.heart + '</span>' +
+            '<h2 class="coll-title">Duas &amp; Dhikr</h2>' +
+            '<p class="coll-desc">' + (duaCount ? duaCount + ' saved supplication' + (duaCount === 1 ? '' : 's') + ' with meanings.' : 'Supplications with meanings — add your own anytime.') + '</p>' +
+            '<span class="coll-meta">Browse ' + IC.arrowR + '</span>' +
+          '</a>' +
+        '</div>' +
+      '</div>';
+
+    var input = $('#homeSearch'), resBox = $('#homeResults');
+    var doSearch = debounce(function () {
+      var q = input.value;
+      if (q.trim().length < 2) { resBox.classList.add('hidden'); resBox.innerHTML = ''; return; }
+      var r = runSearch(q);
+      resBox.innerHTML = renderSearchResults(r);
+      resBox.classList.remove('hidden');
+    }, 160);
+    input.addEventListener('input', doSearch);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        var first = resBox.querySelector('a[href]');
+        if (first) { closeModal(false); go(first.getAttribute('href')); }
+      }
+    });
+  }
+
+  function renderSearchResults(r) {
+    if (!r) return '';
+    var html = '', total = r.names.length + r.surahs.length + r.ayat.length + r.duas.length + (r.ref ? 1 : 0);
+    if (!total) {
+      return '<div class="sr-group"><div class="sr-more">No matches for “' + esc(r.q) + '”. Try a surah name (e.g. “Kahf”), a reference (e.g. “2:255”), or a word like “mercy”.</div></div>';
+    }
+    if (r.ref) {
+      html += '<div class="sr-group"><div class="sr-head"><span>Go to ayah</span><span>1</span></div>' +
+        '<a class="sr-item" href="surah.html?s=' + r.ref.s + '&a=' + r.ref.a + '">' +
+          '<span class="sr-no">' + r.ref.s + ':' + r.ref.a + '</span>' +
+          '<span class="sr-main"><strong>' + esc(r.ref.name) + ' — Ayah ' + r.ref.a + '</strong><span>' + esc(r.ref.meaning) + '</span></span>' +
+          '<span class="sr-go">' + IC.arrowR + '</span></a></div>';
+    }
+    if (r.surahs.length) {
+      html += '<div class="sr-group"><div class="sr-head"><span>Surahs</span><span>' + r.surahs.length + '</span></div>';
+      r.surahs.forEach(function (su) {
+        html += '<a class="sr-item" href="surah.html?s=' + su.n + '">' +
+          '<span class="sr-no">' + su.n + '</span>' +
+          '<span class="sr-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</span>' +
+          '<span class="sr-main"><strong>' + highlight(su.en, r.q) + '</strong><span>' + highlight(su.t, r.q) + ' · ' + su.c + ' ayat · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span></span>' +
+          '<span class="sr-go">' + IC.arrowR + '</span></a>';
+      });
+      html += '</div>';
+    }
+    if (r.ayat.length) {
+      html += '<div class="sr-group"><div class="sr-head"><span>Ayat</span><span>' + r.ayat.length + '</span></div>';
+      r.ayat.forEach(function (hit) {
+        var su = state.quran.surahs[hit.s - 1];
+        var raw = su.e[hit.a - 1];
+        html += '<a class="sr-item" href="surah.html?s=' + hit.s + '&a=' + hit.a + '">' +
+          '<span class="sr-no">' + hit.s + ':' + hit.a + '</span>' +
+          '<span class="sr-main"><strong>' + esc(su.en) + '</strong><span>' + highlight(snippet(raw, r.q, 80), r.q) + '</span></span>' +
+          '<span class="sr-go">' + IC.arrowR + '</span></a>';
+      });
+      html += '</div>';
+    }
+    if (r.names.length) {
+      html += '<div class="sr-group"><div class="sr-head"><span>Names of Allah</span><span>' + r.names.length + '</span></div>';
+      r.names.forEach(function (nm) {
+        html += '<a class="sr-item" href="names.html" data-open-name="' + nm.n + '">' +
+          '<span class="sr-no">' + nm.n + '</span>' +
+          '<span class="sr-ar" lang="ar" dir="rtl">' + esc(nm.ar) + '</span>' +
+          '<span class="sr-main"><strong>' + highlight(nm.tr, r.q) + '</strong><span>' + highlight(nm.en, r.q) + '</span></span>' +
+          '<span class="sr-go">' + IC.arrowR + '</span></a>';
+      });
+      html += '</div>';
+    }
+    if (r.duas.length) {
+      html += '<div class="sr-group"><div class="sr-head"><span>Duas</span><span>' + r.duas.length + '</span></div>';
+      r.duas.forEach(function (d) {
+        html += '<a class="sr-item" href="duas.html" data-open-dua="' + esc(d.id) + '">' +
+          '<span class="sr-no">' + IC.heart.replace('width="22" height="22"', 'width="14" height="14"') + '</span>' +
+          '<span class="sr-main"><strong>' + highlight(d.title, r.q) + '</strong><span>' + highlight(snippet(d.english_translation, r.q, 70), r.q) + '</span></span>' +
+          '<span class="sr-go">' + IC.arrowR + '</span></a>';
+      });
+      html += '</div>';
+    }
+    return html;
+  }
+
+  /* ------------------------------------------------------------------
+     99 NAMES
+     ------------------------------------------------------------------ */
+  function renderNames() {
+    view.innerHTML =
+      '<div class="container page">' +
+        '<div class="page-head">' +
+          '<p class="eyebrow" id="namesEyebrow">The ninety-nine</p>' +
+          '<h1 class="page-title">The 99 Names of Allah</h1>' +
+          '<p class="page-ar" lang="ar" dir="rtl">أَسْمَاءُ اللَّهِ الْحُسْنَى</p>' +
+          '<p class="page-sub">The most beautiful names — with their meanings and a short reflection. Tap any name to read it larger.</p>' +
+        '</div>' +
+        '<div class="toolbar">' +
+          '<label class="field"><span class="field-ic">' + IC.search + '</span>' +
+            '<input id="nameSearch" type="search" placeholder="Search by name or meaning…" autocomplete="off" value="' + esc(state.ui.namesQ) + '" /></label>' +
+          '<div class="toolbar-right"><span class="count" id="namesCount"></span></div>' +
+        '</div>' +
+        '<div class="names-grid" id="namesGrid"></div>' +
+        '<p class="name-note">Listed in the order narrated in Jami‘ at-Tirmidhi. Meanings are simplified for easy reading.</p>' +
+      '</div>';
+    fillNamesGrid();
+    var input = $('#nameSearch');
+    input.addEventListener('input', debounce(function () { state.ui.namesQ = input.value; fillNamesGrid(); }, 120));
+  }
+  function fillNamesGrid() {
+    var list = searchNames(state.ui.namesQ);
+    var grid = $('#namesGrid'), count = $('#namesCount'), eyebrow = $('#namesEyebrow');
+    if (!grid) return;
+    count.textContent = state.ui.namesQ ? list.length + ' of 99 names' : '99 names';
+    if (eyebrow) eyebrow.textContent = list.length === 99 ? 'The ninety-nine' : list.length + ' of 99';
+    if (!list.length) {
+      grid.innerHTML = '<div class="sr-group" style="grid-column:1/-1"><div class="sr-more">No name matches “' + esc(state.ui.namesQ) + '”. Try “merciful”, “king” or a number.</div></div>';
+      return;
+    }
+    grid.innerHTML = list.map(function (nm) {
+      return '<button type="button" class="name-card" data-name="' + nm.n + '" aria-label="' + nm.n + '. ' + esc(nm.tr) + ' — ' + esc(nm.en) + '">' +
+        '<span class="name-num">' + nm.n + '</span>' +
+        '<span class="name-ar" lang="ar" dir="rtl">' + esc(nm.ar) + '</span>' +
+        '<span class="name-tr">' + esc(nm.tr) + '</span>' +
+        '<span class="name-en">' + esc(nm.en) + '</span>' +
+      '</button>';
+    }).join('');
+  }
+  function openNameModal(n, isNested) {
+    var nm = state.names[n - 1]; if (!nm) return;
+    var inner =
+      '<div class="name-modal">' +
+        '<span class="nm-index">Name ' + nm.n + ' of 99</span>' +
+        '<div class="nm-ar" lang="ar" dir="rtl">' + esc(nm.ar) + '</div>' +
+        '<div class="nm-tr">' + esc(nm.tr) + '</div>' +
+        '<div class="nm-en">' + esc(nm.en) + '</div>' +
+        '<p class="nm-desc">' + esc(nm.d) + '</p>' +
+        '<div class="nm-nav">' +
+          '<button type="button" class="btn btn-outline" data-name-step="-1"' + (nm.n <= 1 ? ' disabled' : '') + '>' + IC.arrowL + ' Previous</button>' +
+          '<button type="button" class="btn btn-outline" data-name-step="1"' + (nm.n >= 99 ? ' disabled' : '') + '>Next ' + IC.arrowR + '</button>' +
+        '</div>' +
+      '</div>';
+    var html = modalShell(inner, 'modal-name', nm.tr);
+    if (isNested && modalOpen) {
+      modalRoot.innerHTML = html; /* swap content, keep the same history entry */
+    } else {
+      openModal(html);
+    }
+    var m = modalRoot.querySelector('.modal');
+    m.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-name-step]'); if (!b) return;
+      var next = n + parseInt(b.getAttribute('data-name-step'), 10);
+      if (next >= 1 && next <= 99) openNameModal(next, true);
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     QUR'AN INDEX
+     ------------------------------------------------------------------ */
+  function renderQuranIndex() {
+    if (!state.quran) {
+      view.innerHTML = '<div class="container page"><div class="boot"><div class="spinner"></div></div></div>';
+      loadQuran().then(function () { renderQuranIndex(); }).catch(function (err) {
+        view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Could not open the Qur’an</h2><p class="empty-sub">' + esc(err.message) + '</p></div></div>';
+      });
+      return;
+    }
+    var params = appParams();
+    if (params.get('view') === 'juz' || params.get('view') === 'surah') state.ui.quranView = params.get('view');
+    var mode = state.ui.quranView === 'juz' ? 'juz' : 'surah';
+    state.ui.quranView = mode;
+    view.innerHTML =
+      '<div class="container page">' +
+        '<div class="page-head">' +
+          '<p class="eyebrow">114 surahs · 30 juz’ · 6,236 ayat</p>' +
+          '<h1 class="page-title">The Noble Qur’an</h1>' +
+          '<p class="page-ar" lang="ar" dir="rtl">الْقُرْآنُ الْكَرِيمُ</p>' +
+          '<p class="page-sub">Read by surah or by juz’, with recitation for every ayah.</p>' +
+        '</div>' +
+        '<div class="qview-bar"><div class="seg" role="group" aria-label="Choose how to browse the Qur’an">' +
+          '<button type="button" data-qv="surah"' + (mode === 'surah' ? ' class="is-on"' : '') + '>Surah view</button>' +
+          '<button type="button" data-qv="juz"' + (mode === 'juz' ? ' class="is-on"' : '') + '>Juz’ view</button>' +
+        '</div></div>' +
+        '<div id="qBody"></div>' +
+      '</div>';
+    $$('[data-qv]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.ui.quranView = b.getAttribute('data-qv');
+        $$('[data-qv]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        try { history.replaceState(null, '', '#/quran?view=' + state.ui.quranView); } catch (err) {}
+        drawQuranBody();
+      });
+    });
+    drawQuranBody();
+  }
+  function drawQuranBody() {
+    var body = $('#qBody'); if (!body) return;
+    if (state.ui.quranView === 'juz') { body.innerHTML = juzGridHtml(); return; }
+    body.innerHTML =
+      '<div class="toolbar">' +
+        '<label class="field"><span class="field-ic">' + IC.search + '</span>' +
+          '<input id="surahSearch" type="search" placeholder="Search surah by name or number…" autocomplete="off" value="' + esc(state.ui.surahQ) + '" /></label>' +
+        '<div class="toolbar-right">' +
+          '<div class="seg" role="group" aria-label="Filter by revelation place">' +
+            '<button type="button" data-sf="all">All</button>' +
+            '<button type="button" data-sf="M">Meccan</button>' +
+            '<button type="button" data-sf="D">Medinan</button>' +
+          '</div>' +
+          '<span class="count" id="surahCount"></span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="surah-grid" id="surahGrid"></div>';
+    bindSurahFilterButtons();
+    fillSurahGrid();
+    var input = $('#surahSearch');
+    input.addEventListener('input', debounce(function () { state.ui.surahQ = input.value; fillSurahGrid(); }, 120));
+  }
+  function bindSurahFilterButtons() {
+    $$('[data-sf]').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-sf') === state.ui.surahFilter);
+      b.addEventListener('click', function () {
+        state.ui.surahFilter = b.getAttribute('data-sf');
+        $$('[data-sf]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        fillSurahGrid();
+      });
+    });
+  }
+  function fillSurahGrid() {
+    var grid = $('#surahGrid'), count = $('#surahCount');
+    if (!grid || !state.quran) return;
+    var q = norm(state.ui.surahQ), f = state.ui.surahFilter;
+    var list = state.quran.surahs.filter(function (su) {
+      if (f !== 'all' && su.r !== f) return false;
+      if (!q) return true;
+      return surahMatchesQuery(su, q);
+    });
+    count.textContent = list.length === 114 ? '114 surahs' : list.length + ' of 114';
+    if (!list.length) {
+      grid.innerHTML = '<div class="sr-group" style="grid-column:1/-1"><div class="sr-more">No surah matches “' + esc(state.ui.surahQ) + '”.</div></div>';
+      return;
+    }
+    grid.innerHTML = list.map(function (su) {
+      return '<a class="surah-card" href="surah.html?s=' + su.n + '">' +
+        '<span class="surah-no">' + su.n + '</span>' +
+        '<span class="surah-txt">' +
+          '<span class="surah-name">' + highlight(su.en, state.ui.surahQ) + '</span>' +
+          '<span class="surah-mean">' + highlight(su.t, state.ui.surahQ) + '</span>' +
+          '<span class="surah-meta"><span class="pill pill-' + (su.r === 'M' ? 'meccan' : 'medinan') + '">' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span><span>' + su.c + ' ayat</span></span>' +
+        '</span>' +
+        '<span class="surah-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</span>' +
+      '</a>';
+    }).join('');
+  }
+
+  /* ------------------------------------------------------------------
+     SURAH READER
+     ------------------------------------------------------------------ */
+  var AR_SIZES = [1.55, 1.8, 2.05, 2.35, 2.7];
+  var AYAH_AUDIO_BASE = 'https://everyayah.com/data/Alafasy_128kbps/';
+  var ayahAudio = null, ayahBtn = null;
+  function setPlayLabel(btn, playing) {
+    if (!btn) return;
+    btn.classList.toggle('is-playing', playing);
+    btn.textContent = playing ? 'Pause' : 'Listen';
+  }
+  function stopAyahAudio() {
+    if (ayahAudio) { ayahAudio.pause(); setPlayLabel(ayahBtn, false); ayahAudio = null; ayahBtn = null; }
+  }
+  function toggleAyahAudio(btn) {
+    if (ayahAudio && ayahBtn === btn) {
+      if (ayahAudio.paused) ayahAudio.play(); else ayahAudio.pause();
+      return;
+    }
+    stopAyahAudio(); stopPlaylist();
+    var a = new Audio(btn.getAttribute('data-audio'));
+    ayahAudio = a; ayahBtn = btn;
+    a.addEventListener('play', function () { setPlayLabel(btn, true); });
+    a.addEventListener('pause', function () { setPlayLabel(btn, false); });
+    a.addEventListener('ended', function () { setPlayLabel(btn, false); });
+    a.play().catch(function () { setPlayLabel(btn, false); toast('Could not play this ayah audio.', true); });
+  }
+  /* ------------------------------------------------------------------
+     Recitation playlist (plays ayah audio one after another)
+     ------------------------------------------------------------------ */
+  function audioUrl(sn, an) { return AYAH_AUDIO_BASE + String(sn).padStart(3, '0') + String(an).padStart(3, '0') + '.mp3'; }
+  var playlist = null;
+  function stopPlaylist() {
+    var p = playlist; if (!p) return;
+    playlist = null;
+    if (p.audio) { p.audio.onended = null; p.audio.onerror = null; try { p.audio.pause(); } catch (e) {} }
+    if (p.ui && p.ui.onStop) p.ui.onStop();
+  }
+  function playlistAt(p, i) {
+    if (playlist !== p) return;
+    if (i >= p.items.length) { stopPlaylist(); return; }
+    p.idx = i; p.paused = false;
+    if (p.ui.onIndex) p.ui.onIndex(i);
+    var a = new Audio(p.items[i].url); p.audio = a;
+    a.onended = function () { playlistAt(p, i + 1); };
+    a.onerror = function () { if (playlist === p) { toast('Could not load the recitation. Check your connection.', true); stopPlaylist(); } };
+    a.play().catch(function () { if (playlist === p) { toast('Could not play the recitation.', true); stopPlaylist(); } });
+  }
+  function togglePlaylist(key, items, ui) {
+    var p = playlist;
+    if (p && p.key === key) {
+      if (p.paused) { p.paused = false; if (p.audio) p.audio.play().catch(function () {}); if (ui.onResume) ui.onResume(); }
+      else { p.paused = true; if (p.audio) p.audio.pause(); if (ui.onPause) ui.onPause(); }
+      return;
+    }
+    stopAyahAudio(); stopPlaylist();
+    playlist = { key: key, items: items, idx: 0, audio: null, paused: false, ui: ui };
+    playlistAt(playlist, 0);
+  }
+  function bindPlaylistControls(o) {
+    var mark = function (i) {
+      $$('.is-now', o.root).forEach(function (e) { e.classList.remove('is-now'); });
+      if (i < 0) return;
+      var el = o.el(i);
+      if (el) { el.classList.add('is-now'); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
+    };
+    var ui = {
+      onIndex: function (i) { o.playBtn.textContent = 'Pause'; o.stopBtn.disabled = false; o.nowEl.textContent = o.label(i); mark(i); },
+      onPause: function () { o.playBtn.textContent = 'Resume'; },
+      onResume: function () { o.playBtn.textContent = 'Pause'; },
+      onStop: function () { o.playBtn.textContent = o.startLabel; o.stopBtn.disabled = true; o.nowEl.textContent = ''; mark(-1); }
+    };
+    o.playBtn.addEventListener('click', function () { togglePlaylist(o.key, o.items, ui); });
+    o.stopBtn.addEventListener('click', function () { stopPlaylist(); });
+  }
+
+  /* ------------------------------------------------------------------
+     Juz’ (30 parts): where each juz starts, and its ayat per surah
+     ------------------------------------------------------------------ */
+  var JUZ_START = [[1,1],[2,142],[2,253],[3,92],[4,24],[4,148],[5,82],[6,111],[7,88],[8,41],[9,93],[11,6],[12,53],[15,1],[17,1],[18,75],[21,1],[23,1],[25,21],[27,56],[29,46],[33,31],[36,28],[39,32],[41,47],[46,1],[51,31],[58,1],[67,1],[78,1]];
+  function juzSegments(j) {
+    var st = JUZ_START[j - 1], en = j < 30 ? JUZ_START[j] : [115, 1];
+    var out = [], lastS = Math.min(en[0], 114);
+    for (var s = st[0]; s <= lastS; s++) {
+      var su = state.quran.surahs[s - 1];
+      var from = s === st[0] ? st[1] : 1;
+      var to = s === en[0] ? en[1] - 1 : su.c;
+      if (to >= from) out.push({ su: su, from: from, to: to });
+    }
+    return out;
+  }
+  function juzGridHtml() {
+    var cards = '';
+    for (var j = 1; j <= 30; j++) {
+      var segs = juzSegments(j), f = segs[0], l = segs[segs.length - 1], cnt = 0;
+      segs.forEach(function (sg) { cnt += sg.to - sg.from + 1; });
+      cards += '<a class="surah-card" href="juz.html?j=' + j + '">' +
+        '<span class="surah-no">' + j + '</span>' +
+        '<span class="surah-txt">' +
+          '<span class="surah-name">Juz’ ' + j + '</span>' +
+          '<span class="surah-mean">' + esc(f.su.en) + ' ' + f.su.n + ':' + f.from + ' — ' + esc(l.su.en) + ' ' + l.su.n + ':' + l.to + '</span>' +
+          '<span class="surah-meta"><span>' + cnt + ' ayat</span></span>' +
+        '</span>' +
+      '</a>';
+    }
+    return '<div class="surah-grid" id="juzGrid">' + cards + '</div>';
+  }
+  function renderJuz(j) {
+    if (!state.quran) {
+      view.innerHTML = '<div class="container page"><div class="boot"><div class="spinner"></div></div></div>';
+      loadQuran().then(function () { renderJuz(j); }).catch(function (err) {
+        view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Could not open the Qur’an</h2><p class="empty-sub">' + esc(err.message) + '</p></div></div>';
+      });
+      return;
+    }
+    if (!(j >= 1 && j <= 30)) { go('/quran'); return; }
+    var segs = juzSegments(j), f = segs[0], l = segs[segs.length - 1];
+    var prevJ = j > 1 ? j - 1 : 0, nextJ = j < 30 ? j + 1 : 0;
+    var sizeIdx = Math.max(0, Math.min(AR_SIZES.length - 1, state.settings.arSize));
+    var showTl = state.settings.showTl, showEn = state.settings.showEn;
+    var items = [], body = '', total = 0;
+    segs.forEach(function (sg) {
+      var su = sg.su;
+      body += '<section class="juz-surah">' +
+        '<header class="juz-su-head"><span class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span>' +
+        '<h2 class="juz-su-title">' + esc(su.en) + ' <span class="juz-su-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</span></h2></header>';
+      if (sg.from === 1 && su.n !== 1 && su.n !== 9) body += '<div class="basmala" lang="ar" dir="rtl">' + BASMALA + '</div>';
+      for (var a = sg.from; a <= sg.to; a++) {
+        var idx = a - 1, k = items.length;
+        var url = audioUrl(su.n, a);
+        items.push({ url: url, name: su.n + ':' + a });
+        body += '<article class="ayah card" id="jy-' + k + '">' +
+          '<p class="ayah-ar" lang="ar" dir="rtl">' + esc(su.a[idx]) + '<span class="ayah-medal" title="Ayah ' + a + '">' + a + '</span></p>' +
+          (su.tr[idx] ? '<p class="ayah-tl" lang="en">' + esc(su.tr[idx]) + '</p>' : '') +
+          '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
+          '<button type="button" class="ayah-play" data-play="' + k + '" data-audio="' + url + '" aria-label="Listen to ayah ' + su.n + ':' + a + '">Listen</button>' +
+        '</article>';
+        total++;
+      }
+      body += '</section>';
+    });
+    view.innerHTML =
+      '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + '" id="readerRoot" style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' +
+        '<div class="reader-top">' +
+          '<a class="btn btn-ghost btn-sm" href="quran.html?view=juz">' + IC.arrowL + ' All juz’</a>' +
+          '<div class="reader-pager">' +
+            (prevJ ? '<a class="btn btn-outline btn-sm" href="juz.html?j=' + prevJ + '">' + IC.arrowL + ' Juz’ ' + prevJ + '</a>' : '') +
+            '<span class="reader-pos">' + j + ' / 30</span>' +
+            (nextJ ? '<a class="btn btn-outline btn-sm" href="juz.html?j=' + nextJ + '">Juz’ ' + nextJ + ' ' + IC.arrowR + '</a>' : '') +
+          '</div>' +
+        '</div>' +
+        '<header class="card surah-head">' +
+          '<p class="eyebrow">Juz’ ' + j + ' of 30 · ' + total + ' ayat</p>' +
+          '<p class="surah-head-en"><strong>' + esc(f.su.en) + ' ' + f.su.n + ':' + f.from + '</strong> — <strong>' + esc(l.su.en) + ' ' + l.su.n + ':' + l.to + '</strong></p>' +
+        '</header>' +
+        '<div class="card juz-tools">' +
+          '<div class="fs-actions"><button type="button" class="btn btn-primary btn-sm" id="jzPlay">Play whole juz’</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="jzStop" disabled>Stop</button></div>' +
+          '<p class="fs-now" id="jzNow" aria-live="polite"></p>' +
+        '</div>' +
+        '<div id="juzBody">' + body + '</div>' +
+      '</div>';
+    bindPlaylistControls({
+      key: 'juz-' + j, items: items, playBtn: $('#jzPlay'), stopBtn: $('#jzStop'), nowEl: $('#jzNow'),
+      startLabel: 'Play whole juz’', root: $('#juzBody'),
+      el: function (i) { return document.getElementById('jy-' + i); },
+      label: function (i) { return 'Playing ' + items[i].name + ' · ' + (i + 1) + ' of ' + items.length; }
+    });
+    $('#juzBody').addEventListener('click', function (e) {
+      var pb = e.target.closest ? e.target.closest('.ayah-play') : null;
+      if (pb) toggleAyahAudio(pb);
+    });
+    try { window.scrollTo(0, 0); } catch (err) {}
+  }
+
+  var BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+  var io = null;
+
+  function renderSurah(n, ayah) {
+    if (!state.quran) {
+      view.innerHTML = '<div class="container page"><div class="boot"><div class="spinner"></div></div></div>';
+      loadQuran().then(function () { renderSurah(n, ayah); }).catch(function (err) {
+        view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Could not open the Qur’an</h2><p class="empty-sub">' + esc(err.message) + '</p></div></div>';
+      });
+      return;
+    }
+    if (!(n >= 1 && n <= 114)) { go('/quran'); return; }
+    var surahs = state.quran.surahs, su = surahs[n - 1];
+    var showTl = state.settings.showTl, showEn = state.settings.showEn;
+    var sizeIdx = Math.max(0, Math.min(AR_SIZES.length - 1, state.settings.arSize));
+    var prev = n > 1 ? surahs[n - 2] : null, next = n < 114 ? surahs[n] : null;
+
+    var ayahOptions = '';
+    for (var i = 1; i <= su.c; i++) ayahOptions += '<option value="' + i + '">' + i + '</option>';
+
+    var ayahsHtml = su.a.map(function (ar, idx) {
+      var num = idx + 1;
+      var sajda = su.s && su.s.indexOf(num) !== -1;
+      return '<article class="ayah card" id="ayah-' + num + '" data-ayah="' + num + '">' +
+        '<p class="ayah-ar" lang="ar" dir="rtl">' + esc(ar) + '<span class="ayah-medal" title="Ayah ' + num + '">' + num + '</span></p>' +
+        (su.tr[idx] ? '<p class="ayah-tl" lang="en">' + esc(su.tr[idx]) + '</p>' : '') +
+        '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
+        '<button type="button" class="ayah-play" data-play="' + num + '" data-audio="' + AYAH_AUDIO_BASE + String(su.n).padStart(3, '0') + String(num).padStart(3, '0') + '.mp3" aria-label="Listen to ayah ' + num + '">Listen</button>' +
+        (sajda ? '<span class="ayah-sajda">۩ Place of prostration</span>' : '') +
+      '</article>';
+    }).join('');
+
+    var fsItems = su.a.map(function (ar, idx) { return { url: audioUrl(n, idx + 1), name: 'Ayah ' + (idx + 1) }; });
+    var fullHtml = su.a.map(function (ar, idx) {
+      return '<span class="fs-ay" data-fs="' + (idx + 1) + '">' + esc(ar) + '<span class="fs-num">' + (idx + 1) + '</span></span> ';
+    }).join('');
+    var fullMode = appParams().get('view') === 'full';
+    view.innerHTML =
+      '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + (fullMode ? ' is-full' : '') + '" id="readerRoot">' +
+        '<div class="reader-top">' +
+          '<a class="btn btn-ghost btn-sm" href="quran.html">' + IC.arrowL + ' All surahs</a>' +
+          '<div class="reader-pager">' +
+            (prev ? '<a class="btn btn-outline btn-sm" href="surah.html?s=' + prev.n + '" aria-label="Previous surah: ' + esc(prev.en) + '">' + IC.arrowL + ' ' + esc(prev.en) + '</a>' : '') +
+            '<span class="reader-pos">' + n + ' / 114</span>' +
+            (next ? '<a class="btn btn-outline btn-sm" href="surah.html?s=' + next.n + '" aria-label="Next surah: ' + esc(next.en) + '">' + esc(next.en) + ' ' + IC.arrowR + '</a>' : '') +
+          '</div>' +
+        '</div>' +
+        '<header class="card surah-head">' +
+          '<p class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + ' · ' + su.c + ' ayat</p>' +
+          '<div class="surah-head-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</div>' +
+          '<p class="surah-head-en"><strong>' + esc(su.en) + '</strong> — ' + esc(su.t) + '</p>' +
+        '</header>' +
+        (n !== 1 && n !== 9 ? '<div class="basmala" lang="ar" dir="rtl">' + BASMALA + '</div>' : '') +
+        '<div class="card reader-tools" role="toolbar" aria-label="Reading options">' +
+          '<div class="tool-group">' +
+            '<button type="button" class="font-btn" id="fontDown" aria-label="Smaller Arabic text">A−</button>' +
+            '<span class="fs-dots" id="fsDots" aria-hidden="true">' + AR_SIZES.map(function (_, i2) { return '<i class="' + (i2 === sizeIdx ? 'on' : '') + '"></i>'; }).join('') + '</span>' +
+            '<button type="button" class="font-btn" id="fontUp" aria-label="Larger Arabic text">A+</button>' +
+          '</div>' +
+          '<div class="tool-group">' +
+            '<button type="button" class="toggle' + (showTl ? ' is-on' : '') + '" id="tgTl" aria-pressed="' + showTl + '"><span class="tg-check">' + IC.check + '</span><span>Transliteration</span></button>' +
+            '<button type="button" class="toggle' + (showEn ? ' is-on' : '') + '" id="tgEn" aria-pressed="' + showEn + '"><span class="tg-check">' + IC.check + '</span><span>Translation</span></button>' +
+          '</div>' +
+          '<div class="tool-group">' +
+            '<div class="seg" role="group" aria-label="Reading layout">' +
+              '<button type="button" data-rv="verses"' + (fullMode ? '' : ' class="is-on"') + '>Verse by verse</button>' +
+              '<button type="button" data-rv="full"' + (fullMode ? ' class="is-on"' : '') + '>Full surah</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="tool-group">' +
+            '<label class="jump" for="ayahJump"><span>Ayah</span>' +
+              '<select id="ayahJump" class="select">' + ayahOptions + '</select>' +
+            '</label>' +
+          '</div>' +
+        '</div>' +
+        '<section class="card fullsurah" aria-labelledby="fsTitle">' +
+          '<div class="fs-head"><div><p class="eyebrow">Whole surah</p><h2 class="fs-title" id="fsTitle">Full surah</h2></div>' +
+          '<div class="fs-actions"><button type="button" class="btn btn-primary btn-sm" id="fsPlay">Play whole surah</button><button type="button" class="btn btn-outline btn-sm" id="fsStop" disabled>Stop</button></div></div>' +
+          '<p class="fs-now" id="fsNow" aria-live="polite"></p>' +
+          '<div class="fs-text" id="fsText" lang="ar" dir="rtl">' + fullHtml + '</div>' +
+        '</section>' +
+        '<div class="ayah-list" id="ayahList"  style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' + ayahsHtml + '</div>' +
+        '<nav class="reader-end" aria-label="Surah navigation">' +
+          (prev ? '<a class="pn" href="surah.html?s=' + prev.n + '"><span class="eyebrow">' + IC.arrowL + ' Previous</span><strong>' + esc(prev.en) + '</strong><span>' + esc(prev.t) + '</span></a>' : '<span class="pn pn-off"></span>') +
+          (next ? '<a class="pn pn-next" href="surah.html?s=' + next.n + '"><span class="eyebrow">Next ' + IC.arrowR + '</span><strong>' + esc(next.en) + '</strong><span>' + esc(next.t) + '</span></a>' : '<span class="pn pn-off"></span>') +
+        '</nav>' +
+      '</div>';
+
+    /* remember position */
+    state.last = { s: n, a: ayah || 1 };
+    store.set('alm_last', state.last);
+
+    /* reader controls */
+    var root = $('#readerRoot');
+    function setSize(idx) {
+      idx = Math.max(0, Math.min(AR_SIZES.length - 1, idx));
+      state.settings.arSize = idx; store.set('alm_settings', state.settings);
+      $('#ayahList').style.setProperty('--ar-size', AR_SIZES[idx] + 'rem');
+      $$('#fsDots i').forEach(function (d, i2) { d.classList.toggle('on', i2 === idx); });
+      $('#fontDown').disabled = idx === 0; $('#fontUp').disabled = idx === AR_SIZES.length - 1;
+    }
+    setSize(sizeIdx);
+    $('#fontDown').addEventListener('click', function () { setSize(state.settings.arSize - 1); });
+    $('#fontUp').addEventListener('click', function () { setSize(state.settings.arSize + 1); });
+    $('#tgTl').addEventListener('click', function () {
+      state.settings.showTl = !state.settings.showTl; store.set('alm_settings', state.settings);
+      root.classList.toggle('hide-tl', !state.settings.showTl);
+      this.classList.toggle('is-on', state.settings.showTl); this.setAttribute('aria-pressed', state.settings.showTl);
+    });
+    $('#tgEn').addEventListener('click', function () {
+      state.settings.showEn = !state.settings.showEn; store.set('alm_settings', state.settings);
+      root.classList.toggle('hide-en', !state.settings.showEn);
+      this.classList.toggle('is-on', state.settings.showEn); this.setAttribute('aria-pressed', state.settings.showEn);
+    });
+    $$('[data-rv]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var full = b.getAttribute('data-rv') === 'full';
+        root.classList.toggle('is-full', full);
+        $$('[data-rv]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+      });
+    });
+    bindPlaylistControls({
+      key: 'surah-' + n, items: fsItems, playBtn: $('#fsPlay'), stopBtn: $('#fsStop'), nowEl: $('#fsNow'),
+      startLabel: 'Play whole surah', root: $('#fsText'),
+      el: function (i) { return document.querySelector('#fsText .fs-ay[data-fs="' + (i + 1) + '"]'); },
+      label: function (i) { return 'Playing ayah ' + (i + 1) + ' of ' + fsItems.length; }
+    });
+    $('#ayahList').addEventListener('click', function (e) {
+      var pb = e.target.closest ? e.target.closest('.ayah-play') : null;
+      if (pb) toggleAyahAudio(pb);
+    });
+    $('#ayahJump').addEventListener('change', function () {
+      var target = parseInt(this.value, 10);
+      scrollToAyah(target, true);
+    });
+
+    /* track the ayah being read */
+    if (io) { try { io.disconnect(); } catch (e) {} io = null; }
+    if ('IntersectionObserver' in window) {
+      var savePos = debounce(function (num) { state.last = { s: n, a: num }; store.set('alm_last', state.last); }, 250);
+      io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting) {
+            var num = parseInt(en.target.getAttribute('data-ayah'), 10);
+            if (num) savePos(num);
+          }
+        });
+      }, { rootMargin: '-18% 0px -72% 0px', threshold: 0 });
+      $$('#ayahList .ayah').forEach(function (el) { io.observe(el); });
+    }
+
+    /* deep-link to a specific ayah */
+    if (ayah) scrollToAyahWhenReady(ayah);
+  }
+
+  function scrollToAyah(num, smooth) {
+    var el = document.getElementById('ayah-' + num);
+    if (!el) return;
+    var tools = $('.reader-tools');
+    var header = $('.hdr');
+    var offset = (header ? header.offsetHeight : 0) + (tools ? tools.offsetHeight : 0) + 18;
+    var top = Math.max(0, el.getBoundingClientRect().top + window.pageYOffset - offset);
+    try { window.scrollTo({ top: top, behavior: smooth ? 'smooth' : 'instant' }); }
+    catch (e) { window.scrollTo(0, top); }
+    el.classList.remove('is-flash');
+    void el.offsetWidth;
+    el.classList.add('is-flash');
+    var jump = $('#ayahJump'); if (jump) jump.value = String(num);
+    state.last = { s: state.last ? state.last.s : null, a: num };
+    if (state.last.s) store.set('alm_last', state.last);
+  }
+
+  /* Deep links must be measured after the Arabic font has settled, otherwise
+     fallback-font metrics give a target far past the final layout. */
+  function scrollToAyahWhenReady(num) {
+    var run = function () { requestAnimationFrame(function () { scrollToAyah(num, false); }); };
+    try {
+      if (document.fonts && document.fonts.ready) {
+        var settled = false;
+        document.fonts.ready.then(function () { if (!settled) { settled = true; run(); } });
+        setTimeout(function () { if (!settled) { settled = true; run(); } }, 700);
+        return;
+      }
+    } catch (e) {}
+    run();
+  }
+
+  /* ------------------------------------------------------------------
+     DUAS (reader)
+     ------------------------------------------------------------------ */
+  function renderDuas() {
+    view.innerHTML =
+      '<div class="container page">' +
+        '<div class="page-head">' +
+          '<p class="eyebrow" id="duasEyebrow">Supplications</p>' +
+          '<h1 class="page-title">Duas &amp; Dhikr</h1>' +
+          '<p class="page-ar" lang="ar" dir="rtl">أَدْعِيَةٌ وَأَذْكَار</p>' +
+          '<p class="page-sub">Supplications with Arabic, transliteration, translation and their source.</p>' +
+        '</div>' +
+        '<div class="toolbar">' +
+          '<label class="field"><span class="field-ic">' + IC.search + '</span>' +
+            '<input id="duaSearch" type="search" placeholder="Search duas…" autocomplete="off" value="' + esc(state.ui.duasQ) + '" /></label>' +
+          '<div class="toolbar-right">' +
+            '<select id="duaCat" class="select" aria-label="Filter by category"></select>' +
+            '<span class="count" id="duaCount"></span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="dua-list" id="duaList"></div>' +
+      '</div>';
+    var searchInput = $('#duaSearch'), catSelect = $('#duaCat');
+    syncDuaCategories(catSelect, state.ui.duasCat);
+    catSelect.addEventListener('change', function () { state.ui.duasCat = catSelect.value; fillDuaList(); });
+    searchInput.addEventListener('input', debounce(function () { state.ui.duasQ = searchInput.value; fillDuaList(); }, 120));
+    fillDuaList();
+  }
+  function syncDuaCategories(select, current) {
+    var cats = [], seen = {};
+    state.duas.forEach(function (d) { var c = (d.category || '').trim(); if (c && !seen[c]) { seen[c] = 1; cats.push(c); } });
+    cats.sort();
+    select.innerHTML = '<option value="ALL">All categories</option>' + cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+    select.value = cats.indexOf(current) !== -1 ? current : 'ALL';
+    state.ui.duasCat = select.value;
+  }
+  function duaCardHtml(d) {
+    return '<article class="card dua">' +
+      '<div class="dua-top">' +
+        '<h2 class="dua-title">' + esc(d.title) + '</h2>' +
+        (d.category ? '<span class="chip">' + esc(d.category) + '</span>' : '') +
+      '</div>' +
+      '<p class="dua-ar" lang="ar" dir="rtl">' + esc(d.arabic_text) + '</p>' +
+      '<div class="dua-block"><span class="dua-lbl">Transliteration</span><p class="dua-tl">' + esc(d.transliteration) + '</p></div>' +
+      '<div class="dua-block"><span class="dua-lbl">Translation</span><p class="dua-en">' + esc(d.english_translation) + '</p></div>' +
+      (youtubeId(d.youtube) ? '<a class="dua-video" href="https://www.youtube.com/watch?v=' + youtubeId(d.youtube) + '" target="_blank" rel="noopener" aria-label="Watch video: ' + esc(d.title) + '"><img src="https://i.ytimg.com/vi/' + youtubeId(d.youtube) + '/hqdefault.jpg" alt="" loading="lazy" /><span class="dua-play" aria-hidden="true">&#9654;</span></a>' : '') +
+      '<p class="dua-ref">Reference: <strong>' + esc(d.reference) + '</strong></p>' +
+    '</article>';
+  }
+  function fillDuaList() {
+    var box = $('#duaList'), count = $('#duaCount'), eyebrow = $('#duasEyebrow');
+    if (!box) return;
+    var q = state.ui.duasQ, cat = state.ui.duasCat;
+    var list = state.duas.filter(function (d) {
+      if (cat !== 'ALL' && (d.category || '').trim() !== cat) return false;
+      if (!q) return true;
+      var nq = norm(q);
+      return fieldScore(nq, [[d.title, 10], [d.transliteration, 8], [d.english_translation, 6], [d.reference, 5], [d.category, 4], [d.arabic_text, 6]]) >= 0;
+    });
+    count.textContent = state.duas.length + (state.duas.length === 1 ? ' dua' : ' duas');
+    if (eyebrow) eyebrow.textContent = state.duas.length ? 'Supplications' : 'Supplications';
+    if (!state.duas.length) {
+      box.innerHTML =
+        '<div class="empty">' +
+          '<span class="empty-ic">' + IC.heart + '</span>' +
+          '<h2 class="empty-title">No duas saved yet</h2>' +
+          '<p class="empty-sub">Supplications you add will appear here. You can add your own from the admin page.</p>' +
+          '<a class="btn btn-gold" href="admin.html">Open Admin to add a dua</a>' +
+        '</div>';
+      return;
+    }
+    if (!list.length) {
+      box.innerHTML = '<div class="sr-group"><div class="sr-more">No dua matches your search.</div></div>';
+      return;
+    }
+    box.innerHTML = list.map(duaCardHtml).join('');
+  }
+
+  /* ------------------------------------------------------------------
+     ADMIN — sign in with the credentials set in AdminAuth below
+     ------------------------------------------------------------------ */
+  var AdminAuth = (function () {
+    /* ─────────────────────────────────────────────────────────────
+       SET YOUR ADMIN LOGIN HERE (change before sharing the file)
+       ───────────────────────────────────────────────────────────── */
+    var USERNAME = 'admin';
+    var PASSWORD = 'almaktabah2026';
+    /* ──────────────────────────────────────────────────────────── */
+    var KEY = 'alm_admin_session';
+    var SESSION_MS = 12 * 60 * 60 * 1000; /* stay signed in for 12 hours */
+
+    function current() {
+      var s = store.get(KEY, null);
+      if (s && s.u === USERNAME && s.until && Date.now() < s.until) return true;
+      return false;
+    }
+    function signIn(u, p) {
+      var userOk = String(u || '').trim().toLowerCase() === USERNAME.toLowerCase();
+      var passOk = String(p || '') === PASSWORD;
+      if (!userOk || !passOk) return false;
+      store.set(KEY, { u: USERNAME, until: Date.now() + SESSION_MS });
+      return true;
+    }
+    function signOut() { store.set(KEY, null); }
+    return { current: current, signIn: signIn, signOut: signOut };
+  })();
+
+  var editingDuaId = null;
+  var pendingDeleteDua = null;
+
+  function umaDateLabel(iso) {
+    if (!iso) return '';
+    try { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); }
+    catch (e) { return ''; }
+  }
+
+  function renderAdmin() {
+    if (!AdminAuth.current()) { renderAdminLogin(); return; }
+
+    view.innerHTML =
+      '<div class="container page">' +
+        '<div class="admin-head">' +
+          '<div>' +
+            '<p class="eyebrow">Admin</p>' +
+            '<h1 class="admin-title">Admin Panel</h1>' +
+            '<p class="admin-sub">Signed in as <strong>admin</strong> · duas are saved on this device</p>' +
+          '</div>' +
+          '<div class="row row-end">' +
+            '<button type="button" class="btn btn-outline" id="adminSignOutBtn">Sign out</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="adminBody"></div>' +
+      '</div>';
+
+    $('#adminSignOutBtn').addEventListener('click', function () {
+      AdminAuth.signOut();
+      toast('Signed out.');
+      renderAdmin();
+    });
+    renderAdminBody();
+  }
+
+  /* ---------- login screen ---------- */
+  function renderAdminLogin() {
+    view.innerHTML =
+      '<div class="auth">' +
+        '<div class="card auth-card">' +
+          '<span class="auth-ic">' + IC.lock + '</span>' +
+          '<p class="eyebrow">Admin</p>' +
+          '<h1 class="auth-title h-serif">Admin sign in</h1>' +
+          '<p class="auth-sub">Enter your admin username and password to manage duas.</p>' +
+          '<div class="auth-form" id="adminLoginBox">' +
+            '<div class="alert alert-bad hidden auth-err" id="adminLoginErr" role="alert"></div>' +
+            '<div class="fgroup">' +
+              '<label class="flabel" for="admUser">Username</label>' +
+              '<input class="input" id="admUser" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" data-autofocus />' +
+            '</div>' +
+            '<div class="fgroup">' +
+              '<label class="flabel" for="admPass">Password</label>' +
+              '<div class="pw-wrap">' +
+                '<input class="input" id="admPass" type="password" name="password" autocomplete="current-password" placeholder="Password" />' +
+                '<button type="button" class="pw-toggle" id="admPwToggle" aria-label="Show password" aria-pressed="false">' + IC.eye + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-primary" id="admSignInBtn">Sign in</button>' +
+          '</div>' +
+          '<p class="cred-hint">Default login — username <code>admin</code> · password <code>almaktabah2026</code></p>' +
+          '<div class="auth-links">' +
+            '<a class="link-plain" href="duas.html">← Back to Duas</a>' +
+            '<a class="link-plain" href="index.html">Back to Home</a>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    var box = $('#adminLoginBox');
+    var doSignIn = function () {
+      var errBox = $('#adminLoginErr');
+      errBox.classList.add('hidden');
+      var ok = AdminAuth.signIn($('#admUser').value, $('#admPass').value);
+      if (!ok) {
+        errBox.textContent = 'Wrong username or password.';
+        errBox.classList.remove('hidden');
+        $('#admPass').value = '';
+        $('#admPass').focus();
+        return;
+      }
+      toast('Signed in.');
+      renderAdmin();
+    };
+    $('#admSignInBtn').addEventListener('click', doSignIn);
+    box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doSignIn(); } });
+    $('#admPwToggle').addEventListener('click', function () {
+      var inp = $('#admPass'), show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      this.innerHTML = show ? IC.eyeOff : IC.eye;
+      this.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      this.setAttribute('aria-pressed', String(show));
+    });
+  }
+
+  /* ---------- dashboard ---------- */
+  function renderAdminBody() {
+    var body = $('#adminBody'); if (!body) return;
+    body.innerHTML =
+      '<div class="subtabs" role="tablist" aria-label="Admin sections">' +
+        '<button type="button" class="subtab' + (state.ui.adminTab === 'duas' ? ' is-on' : '') + '" data-at="duas" role="tab">Duas <span class="n">' + state.duas.length + '</span></button>' +
+        '<button type="button" class="subtab' + (state.ui.adminTab === 'backup' ? ' is-on' : '') + '" data-at="backup" role="tab">Backup &amp; restore</button>' +
+      '</div>' +
+      '<div id="adminPane"></div>';
+    $$('.subtab', body).forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.ui.adminTab = b.getAttribute('data-at');
+        renderAdminBody();
+      });
+    });
+    var pane = $('#adminPane');
+    if (state.ui.adminTab === 'backup') { renderBackupPane(pane); return; }
+
+    pane.innerHTML =
+      '<div class="toolbar">' +
+        '<label class="field"><span class="field-ic">' + IC.search + '</span>' +
+          '<input id="adminSearch" type="search" placeholder="Search duas…" autocomplete="off" value="' + esc(state.ui.adminQ) + '" /></label>' +
+        '<div class="toolbar-right">' +
+          '<select id="adminCat" class="select" aria-label="Filter by category"></select>' +
+          '<span class="count" id="adminCount"></span>' +
+          '<button type="button" class="btn btn-primary" id="addDuaBtn">' + IC.plus + ' Add dua</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="adminTable"></div>';
+
+    $('#addDuaBtn').addEventListener('click', function () { openDuaForm(null); });
+    var sInput = $('#adminSearch'), cSelect = $('#adminCat');
+    syncDuaCategories(cSelect, state.ui.adminCat);
+    cSelect.addEventListener('change', function () { state.ui.adminCat = cSelect.value; fillAdminTable(); });
+    sInput.addEventListener('input', debounce(function () { state.ui.adminQ = sInput.value; fillAdminTable(); }, 120));
+    fillAdminTable();
+  }
+
+  function fillAdminTable() {
+    var box = $('#adminTable'), count = $('#adminCount');
+    if (!box) return;
+    var q = state.ui.adminQ, cat = state.ui.adminCat;
+    var nq = norm(q);
+    var list = state.duas.filter(function (d) {
+      if (cat !== 'ALL' && (d.category || '').trim() !== cat) return false;
+      if (!q) return true;
+      return fieldScore(nq, [[d.title, 10], [d.reference, 6], [d.category, 6], [d.transliteration, 5], [d.english_translation, 5]]) >= 0;
+    });
+    if (count) count.textContent = state.duas.length + (state.duas.length === 1 ? ' dua' : ' duas');
+
+    if (!state.duas.length) {
+      box.innerHTML =
+        '<div class="empty">' +
+          '<span class="empty-ic">' + IC.heart + '</span>' +
+          '<h2 class="empty-title">No duas yet</h2>' +
+          '<p class="empty-sub">Add your first dua — it will appear in the reader straight away.</p>' +
+          '<button type="button" class="btn btn-primary" id="emptyAddDuaBtn">' + IC.plus + ' Add first dua</button>' +
+        '</div>';
+      $('#emptyAddDuaBtn').addEventListener('click', function () { openDuaForm(null); });
+      return;
+    }
+    if (!list.length) {
+      box.innerHTML = '<div class="sr-group"><div class="sr-more">No dua matches your search or category.</div></div>';
+      return;
+    }
+    box.innerHTML =
+      '<div class="card table-wrap"><table class="table"><thead><tr>' +
+        '<th scope="col">Dua</th><th scope="col">Arabic</th><th scope="col">Meaning</th><th scope="col">Reference</th><th scope="col" style="text-align:right">Actions</th>' +
+      '</tr></thead><tbody>' +
+      list.map(function (d) {
+        return '<tr>' +
+          '<td data-label="Dua"><span class="t-title">' + esc(d.title) + '</span>' + (d.category ? '<span class="chip">' + esc(d.category) + '</span>' : '') + '</td>' +
+          '<td data-label="Arabic"><div class="t-ar" lang="ar" dir="rtl">' + esc(d.arabic_text) + '</div></td>' +
+          '<td data-label="Meaning"><p class="t-tl">' + esc(d.transliteration) + '</p><p class="t-en">' + esc(d.english_translation) + '</p></td>' +
+          '<td data-label="Reference"><strong>' + esc(d.reference) + '</strong></td>' +
+          '<td class="td-act"><div class="row row-end">' +
+            '<button type="button" class="btn btn-outline btn-sm" data-edit="' + esc(d.id) + '">Edit</button>' +
+            '<button type="button" class="btn btn-danger-ghost btn-sm" data-del="' + esc(d.id) + '">Delete</button>' +
+          '</div></td>' +
+        '</tr>';
+      }).join('') +
+      '</tbody></table></div>';
+
+    box.onclick = function (e) {
+      var ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
+      if (ed) {
+        var id = ed.getAttribute('data-edit');
+        var d = state.duas.filter(function (x) { return x.id === id; })[0];
+        if (d) openDuaForm(d);
+      } else if (dl) {
+        var id2 = dl.getAttribute('data-del');
+        var d2 = state.duas.filter(function (x) { return x.id === id2; })[0];
+        if (d2) openDeleteConfirm(d2);
+      }
+    };
+  }
+
+  /* ---------- add / edit ---------- */
+  function openDuaForm(dua) {
+    if (!AdminAuth.current()) { renderAdmin(); return; }
+    var editing = !!dua;
+    editingDuaId = editing ? dua.id : null;
+    var v = function (k) { return esc(dua ? (dua[k] || '') : ''); };
+    var inner =
+      '<div class="form-modal" id="duaForm">' +
+        '<div class="modal-head"><div><p class="eyebrow">' + (editing ? 'Edit' : 'New') + '</p><h2 class="modal-title">' + (editing ? 'Edit dua' : 'Add a dua') + '</h2></div></div>' +
+        '<div class="modal-body">' +
+          '<div class="alert alert-bad hidden" id="duaFormError" role="alert"></div>' +
+          '<div class="fgrid">' +
+            '<div class="fgroup"><label class="flabel" for="fTitle">Title <i>*</i></label><input class="input" id="fTitle" type="text" value="' + v('title') + '" placeholder="e.g. Dua for knowledge" data-autofocus /></div>' +
+            '<div class="fgroup"><label class="flabel" for="fCat">Category <em>optional</em></label><input class="input" id="fCat" type="text" value="' + v('category') + '" placeholder="e.g. Morning &amp; evening" /></div>' +
+          '</div>' +
+          '<div class="fgroup"><label class="flabel" for="fAr">Arabic text <i>*</i></label><textarea class="input arabic" id="fAr" dir="rtl" lang="ar" rows="3" placeholder="رَّبِّ زِدْنِي عِلْمًا">' + v('arabic_text') + '</textarea></div>' +
+          '<div class="fgroup"><label class="flabel" for="fTl">Transliteration <i>*</i></label><textarea class="input" id="fTl" rows="2" placeholder="Rabbi zidni ‘ilma">' + v('transliteration') + '</textarea></div>' +
+          '<div class="fgroup"><label class="flabel" for="fEn">English translation <i>*</i></label><textarea class="input" id="fEn" rows="3" placeholder="My Lord, increase me in knowledge.">' + v('english_translation') + '</textarea></div>' +
+          '<div class="fgroup"><label class="flabel" for="fRef">Reference or source <i>*</i></label><input class="input" id="fRef" type="text" value="' + v('reference') + '" placeholder="e.g. Surah Taha 20:114" /></div>' +
+          '<div class="fgroup"><label class="flabel" for="fYt">YouTube video link <em>optional</em></label><input class="input" id="fYt" type="url" value="' + v('youtube') + '" placeholder="https://www.youtube.com/watch?v=..." /></div>' +
+          '<p class="hint">Saved on this device and shown in the Duas page straight away.</p>' +
+        '</div>' +
+        '<div class="modal-foot">' +
+          '<button type="button" class="btn btn-ghost" data-close>Cancel</button>' +
+          '<button type="button" class="btn btn-primary" id="duaSaveBtn">' + (editing ? 'Save changes' : 'Add dua') + '</button>' +
+        '</div>' +
+      '</div>';
+    openModal(modalShell(inner, '', editing ? 'Edit dua' : 'Add a dua'));
+    var form = $('#duaForm');
+    var submitDua = function (e) {
+      if (e) e.preventDefault();
+      var errBox = $('#duaFormError'), btn = $('#duaSaveBtn');
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      var payload = {
+        title: $('#fTitle').value, category: $('#fCat').value,
+        arabic_text: $('#fAr').value, transliteration: $('#fTl').value,
+        english_translation: $('#fEn').value, reference: $('#fRef').value,
+        youtube: $('#fYt').value
+      };
+      Promise.resolve().then(function () { return saveDua(payload, editing ? dua.id : null); }).then(function () {
+        closeModal(false);
+        return loadDuas();
+      }).then(function () {
+        toast(editing ? 'Dua updated.' : 'Dua added.');
+        refreshAfterDuaChange();
+      }).catch(function (err) {
+        errBox.textContent = (err && err.message) || 'Could not save the dua.';
+        errBox.classList.remove('hidden');
+        btn.disabled = false;
+      });
+    };
+    $('#duaSaveBtn').addEventListener('click', submitDua);
+    form.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') { e.preventDefault(); submitDua(e); }
+    });
+  }
+
+  function openDeleteConfirm(dua) {
+    if (!AdminAuth.current()) return;
+    pendingDeleteDua = dua.id;
+    var inner =
+      '<div class="modal-head"><div><p class="eyebrow">Delete</p><h2 class="modal-title">Remove this dua?</h2></div></div>' +
+      '<div class="modal-body"><p class="muted" style="margin:0">“' + esc(dua.title) + '” will be permanently deleted. This cannot be undone.</p></div>' +
+      '<div class="modal-foot">' +
+        '<button type="button" class="btn btn-ghost" data-close>Cancel</button>' +
+        '<button type="button" class="btn btn-danger" id="duaDelBtn">Delete permanently</button>' +
+      '</div>';
+    openModal(modalShell(inner, 'modal-sm', 'Delete dua'));
+    $('#duaDelBtn').addEventListener('click', function () {
+      var btn = this; btn.disabled = true;
+      Promise.resolve().then(function () { return removeDua(dua.id); }).then(function () {
+        closeModal(false); return loadDuas();
+      }).then(function () {
+        toast('Dua deleted.');
+        refreshAfterDuaChange();
+      }).catch(function (err) {
+        btn.disabled = false;
+        toast((err && err.message) || 'Could not delete the dua.', true);
+      });
+    });
+  }
+
+  function refreshAfterDuaChange() {
+    var page = currentPageName();
+    if (page === 'admin') renderAdmin();
+    else if (page === 'duas') renderDuas();
+    else if (page === 'home') renderHome();
+  }
+
+  /* ---------- backup & restore (JSON files for moving duas to another device) ---------- */
+  function renderBackupPane(pane) {
+    pane.innerHTML =
+      '<div class="card backup-card">' +
+        '<h3>Backup &amp; restore</h3>' +
+        '<p>Duas are stored in this browser on this device. To move them to another device or browser, export a backup file here and import it there.</p>' +
+        '<div class="backup-row">' +
+          '<button type="button" class="btn btn-outline" id="exportDuasBtn">Export duas file</button>' +
+          '<button type="button" class="btn btn-outline" id="importDuasBtn">Import duas file</button>' +
+          '<input type="file" id="importDuasFile" accept="application/json,.json" class="hidden" />' +
+        '</div>' +
+        '<p class="hint" id="backupMsg">' + state.duas.length + (state.duas.length === 1 ? ' dua' : ' duas') + ' currently saved.</p>' +
+      '</div>';
+
+    $('#exportDuasBtn').addEventListener('click', function () {
+      var data = JSON.stringify({ app: 'al-maktabah', type: 'duas', version: 1, exported: new Date().toISOString(), duas: state.duas }, null, 2);
+      var blob = new Blob([data], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'al-maktabah-duas.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} }, 1500);
+      $('#backupMsg').textContent = 'Exported ' + state.duas.length + (state.duas.length === 1 ? ' dua' : ' duas') + ' to al-maktabah-duas.json.';
+      toast('Backup file created.');
+    });
+
+    var fileInput = $('#importDuasFile');
+    $('#importDuasBtn').addEventListener('click', function () { fileInput.click(); });
+    fileInput.addEventListener('change', function () {
+      var f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var parsed = JSON.parse(String(reader.result));
+          var incoming = Array.isArray(parsed) ? parsed : (parsed && parsed.duas);
+          if (!Array.isArray(incoming)) throw new Error('Not a duas backup file.');
+          var existing = localDuas(), seen = {};
+          existing.forEach(function (d) { seen[norm(d.title) + '|' + norm(d.reference || '')] = 1; });
+          var added = 0, skipped = 0;
+          incoming.forEach(function (d) {
+            var title = String(d && d.title || '').trim();
+            var ar = String(d && d.arabic_text || '').trim();
+            var tl = String(d && d.transliteration || '').trim();
+            var en = String(d && d.english_translation || '').trim();
+            var ref = String(d && d.reference || '').trim();
+            if (!title || !ar || !tl || !en || !ref) { skipped++; return; }
+            var key = norm(title) + '|' + norm(ref);
+            if (seen[key]) { skipped++; return; }
+            seen[key] = 1;
+            existing.push({
+              id: makeId(), title: title, category: String(d.category || '').trim() || null,
+              arabic_text: ar, transliteration: tl, english_translation: en, reference: ref,
+              created_at: d.created_at || new Date().toISOString(), updated_at: new Date().toISOString()
+            });
+            added++;
+          });
+          setLocalDuas(existing);
+          fileInput.value = '';
+          toast('Imported ' + added + ' dua' + (added === 1 ? '' : 's') + (skipped ? ' (' + skipped + ' skipped)' : '') + '.');
+          renderAdmin();
+        } catch (err) {
+          fileInput.value = '';
+          $('#backupMsg').textContent = 'Could not read that file — ' + ((err && err.message) || 'invalid backup.');
+          toast('Import failed.', true);
+        }
+      };
+      reader.readAsText(f);
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     App shell: installability + offline (service worker)
+     ------------------------------------------------------------------ */
+  var deferredInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    var btn = $('#installBtn');
+    if (btn) btn.hidden = false;
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredInstallPrompt = null;
+    var btn = $('#installBtn');
+    if (btn) btn.hidden = true;
+  });
+  function initAppChrome() {
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+    var btn = $('#installBtn');
+    if (btn) btn.addEventListener('click', function () {
+      if (!deferredInstallPrompt) return;
+      var prompt = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      btn.hidden = true;
+      prompt.prompt();
+      try {
+        prompt.userChoice.then(function (choice) {
+          if (choice && choice.outcome === 'accepted') toast('Al-Maktabah installed');
+        }).catch(function () {});
+      } catch (e) {}
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     Boot
+     ------------------------------------------------------------------ */
+  function boot() {
+    view = $('#view');
+    modalRoot = $('#modalRoot');
+    initTheme();
+    initAppChrome();
+    bindModalBasics();
+    loadNames();
+
+    Promise.all([loadQuran(), loadDuas()]).then(function () {
+      renderPage();
+    }).catch(function (err) {
+      view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Could not start</h2><p class="empty-sub">' + esc(err && err.message) + '</p></div></div>';
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

@@ -1,0 +1,79 @@
+/* Al-Maktabah service worker — offline app support + installability.
+ *
+ * Strategy:
+ *  - Precache the app shell + all local assets at install.
+ *  - Navigation requests (and the SPA fallback) are served from the cached
+ *    index.html so the app works fully offline.
+ *  - Same-origin assets: cache-first, then network (and cache the result).
+ *  - Cross-origin (YouTube thumbnails, media): network-only, no caching.
+ */
+const VERSION = 'al-maktabah-v2';
+const PRECACHE = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './css/styles.css',
+  './js/app.js',
+  './js/data-names.js',
+  './js/data-quran.js',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/maskable-512.png',
+  './icons/apple-touch-icon.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(VERSION)
+      .then((cache) => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => {
+        if (k !== VERSION) return caches.delete(k);
+        return null;
+      })))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+
+  /* Navigation / SPA fallback — always serve the cached shell. */
+  if (req.mode === 'navigate' || req.destination === 'document') {
+    event.respondWith(
+      caches.match('./index.html')
+        .then((res) => res || fetch(req))
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  /* Same-origin assets: cache-first, then network (and cache). */
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && (res.status === 200 || res.type === 'opaque') && res.type !== 'error') {
+            const clone = res.clone();
+            caches.open(VERSION).then((c) => c.put(req, clone));
+          }
+          return res;
+        }).catch(() => cached);
+      })
+    );
+    return;
+  }
+
+  /* Cross-origin: network only. */
+  event.respondWith(fetch(req));
+});

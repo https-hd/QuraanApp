@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#F8F5EE" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0E3B3C" media="(prefers-color-scheme: dark)" />
+<meta name="application-name" content="Al-Maktabah" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Al-Maktabah" />
+<meta name="description" content="Al-Maktabah — a calm library of the Holy Qur’an with translation, the 99 Names of Allah, and duas." />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<title>Al-Maktabah — Qur’an, 99 Names &amp; Duas</title>
+<link rel="stylesheet" href="css/styles.css" />
+<script>
+  /* Apply the saved theme before first paint to avoid a flash of the wrong colour. */
+  (function () {
+    try {
+      var saved = JSON.parse(localStorage.getItem('alm_theme'));
+      if (saved) document.documentElement.setAttribute('data-theme', saved);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="home">
+<div class="ornament-top" aria-hidden="true"></div>
+
+<header class="hdr">
+  <div class="container hdr-in">
+    <a class="brand" href="index.html" aria-label="Al-Maktabah — home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="8.5" y="8.5" width="23" height="23"/>
+          <rect x="8.5" y="8.5" width="23" height="23" transform="rotate(45 20 20)"/>
+          <circle cx="20" cy="20" r="5.4"/>
+        </svg>
+      </span>
+      <span class="brand-txt">
+        <span class="brand-name">Al-Maktabah</span>
+        <span class="brand-tag">Qur’an · Names · Duas</span>
+      </span>
+    </a>
+
+    <nav class="tabs" aria-label="Primary">
+      <a class="tab" data-tab="home" href="index.html">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20.5h13V9.5"/></svg>
+        <span>Home</span>
+      </a>
+      <a class="tab" data-tab="names" href="names.html">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.1 6 6.2 2.1-6.2 2.1-2.1 6-2.1-6-6.2-2.1 6.2-2.1z"/></svg>
+        <span>99 Names</span>
+      </a>
+      <a class="tab" data-tab="quran" href="quran.html">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.2C10 4.8 7.6 4.2 4.5 4.2v14.6c3.1 0 5.5.6 7.5 2 2-1.4 4.4-2 7.5-2V4.2c-3.1 0-5.5.6-7.5 2z"/><path d="M12 6.2v14.6"/></svg>
+        <span>Qur’an</span>
+      </a>
+      <a class="tab" data-tab="duas" href="duas.html">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.2S4.8 15.8 4.8 10.2A3.9 3.9 0 0 1 12 7.7a3.9 3.9 0 0 1 7.2 2.5c0 5.6-7.2 10-7.2 10z"/></svg>
+        <span>Duas</span>
+      </a>
+    </nav>
+
+    <div class="hdr-actions">
+      <button type="button" class="install-btn" id="installBtn" hidden aria-label="Install Al-Maktabah">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v10"/><path d="M8 9.5l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <span>Install</span>
+      </button>
+      <button type="button" class="icon-btn" id="themeBtn" aria-label="Switch between light and dark theme" title="Light / dark"></button>
+    </div>
+  </div>
+</header>
+<main id="view" class="view">
+  <div class="boot"><div class="spinner" role="status" aria-label="Loading"></div></div>
+</main>
+
+<footer class="ftr">
+  <div class="container ftr-in">
+    <div>
+      <span class="ftr-name">Al-Maktabah</span>
+      <span class="ftr-sub">Qur’an text: Tanzil Uthmani · Translation: Saheeh International · Transliteration: alquran.cloud · 99 Names in the order narrated in Jami‘ at-Tirmidhi (3507), with simplified meanings.</span>
+    </div>
+    <a class="ftr-admin" href="admin.html">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>
+      <span>Admin</span>
+    </a>
+  </div>
+</footer>
+
+<div id="modalRoot"></div>
+<div id="toasts" class="toasts" aria-live="assertive" aria-atomic="true"></div>
+
+<script src="js/data-names.js"></script>
+<script src="js/data-quran.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
