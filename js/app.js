@@ -16,6 +16,25 @@
   function debounce(fn, ms) {
     var t; return function () { var a = arguments, c = this; clearTimeout(t); t = setTimeout(function () { fn.apply(c, a); }, ms); };
   }
+  /* Robust select value access — never assume .value is assignable. */
+  function setSelectValue(select, value) {
+    if (!select) return;
+    try { select.value = String(value); return; } catch (e) {}
+    try {
+      var opts = select.options || [];
+      for (var i = 0; i < opts.length; i++) { if (String(opts[i].value) === String(value)) { select.selectedIndex = i; return; } }
+    } catch (e) {}
+  }
+  function getSelectValue(select, fallback) {
+    if (!select) return fallback != null ? fallback : '';
+    try { var v = select.value; if (v != null && v !== '') return v; } catch (e) {}
+    try {
+      var opts = select.options || [];
+      var i = typeof select.selectedIndex === 'number' ? select.selectedIndex : 0;
+      if (opts[i] != null) return opts[i].value != null ? opts[i].value : '';
+    } catch (e) {}
+    return fallback != null ? fallback : '';
+  }
 
   /* Safe storage: sandboxed previews may block localStorage. */
   var store = (function () {
@@ -196,6 +215,7 @@
     var i = arr.indexOf(id);
     if (i < 0) arr.push(id); else arr.splice(i, 1);
     state.favs[k] = arr; saveFavs();
+    updateMenuBadges();
     return i < 0;
   }
   function addBookmark(type, obj) {
@@ -204,9 +224,10 @@
     else if (type === 'juz') { bm.j = obj.j; }
     bm.label = obj.label || '';
     state.bookmarks.unshift(bm); saveBookmarks();
+    updateMenuBadges();
     return bm;
   }
-  function removeBookmark(id) { state.bookmarks = state.bookmarks.filter(function (b) { return b.id !== id; }); saveBookmarks(); }
+  function removeBookmark(id) { state.bookmarks = state.bookmarks.filter(function (b) { return b.id !== id; }); saveBookmarks(); updateMenuBadges(); }
   function renameBookmark(id, label) { var b = null; state.bookmarks.forEach(function (x) { if (x.id === id) b = x; }); if (b) { b.label = String(label || '').trim() || b.label; saveBookmarks(); } return b; }
   function backendConfig() {
     var cfg = window.ALM_CONFIG;
@@ -674,24 +695,21 @@
             '<input id="homeSearch" type="search" placeholder="Search surahs, ayat, names or duas…" autocomplete="off" aria-label="Search the library" />' +
             '<span class="kbd">/</span>' +
           '</div>' +
+          '<div class="stat-strip reveal" role="list" aria-label="Library at a glance">' +
+            '<span class="stat" role="listitem"><strong>114</strong><span>Surahs</span></span>' +
+            '<span class="stat-sep" aria-hidden="true"></span>' +
+            '<span class="stat" role="listitem"><strong>6,236</strong><span>Ayat</span></span>' +
+            '<span class="stat-sep" aria-hidden="true"></span>' +
+            '<span class="stat" role="listitem"><strong>99</strong><span>Names</span></span>' +
+            '<span class="stat-sep" aria-hidden="true"></span>' +
+            '<span class="stat" role="listitem"><strong>30</strong><span>Juz’</span></span>' +
+          '</div>' +
           '<div id="homeResults" class="gresults hidden"></div>' +
         '</div>' +
       '</section>' +
       '<div class="container home-body">' +
         continueHtml +
         '<div class="coll-grid">' +
-          '<a class="coll card reveal" href="favorites.html">' +
-            '<span class="coll-ic">' + IC.favStar + '</span>' +
-            '<h2 class="coll-title">Favourites</h2>' +
-            '<p class="coll-desc">Surahs, names and duas you marked as favourites.</p>' +
-            '<span class="coll-meta">View ' + IC.arrowR + '</span>' +
-          '</a>' +
-          '<a class="coll card reveal" href="bookmarks.html">' +
-            '<span class="coll-ic">' + IC.bookmark + '</span>' +
-            '<h2 class="coll-title">Bookmarks</h2>' +
-            '<p class="coll-desc">Reading positions you saved — continue where you left off.</p>' +
-            '<span class="coll-meta">Open ' + IC.arrowR + '</span>' +
-          '</a>' +
           '<a class="coll card reveal" href="names.html">' +
             '<span class="coll-ic">' + IC.names + '</span>' +
             '<h2 class="coll-title">99 Names of Allah</h2>' +
@@ -940,6 +958,20 @@
       '</div>' +
       '<div class="surah-grid" id="surahGrid"></div>';
     bindSurahFilterButtons();
+    var grid = $('#surahGrid');
+    if (grid && !grid.dataset.favBound) {
+      grid.dataset.favBound = '1';
+      grid.addEventListener('click', function (e) {
+        var star = e.target.closest ? e.target.closest('[data-surah-fav]') : null;
+        if (!star) return;
+        e.preventDefault(); e.stopPropagation();
+        var sn = parseInt(star.getAttribute('data-surah-fav'), 10);
+        var added = toggleFav('surah', sn);
+        star.classList.toggle('is-on', added);
+        star.setAttribute('aria-pressed', String(added));
+        toast(added ? 'Surah ' + sn + ' added to favourites.' : 'Surah ' + sn + ' removed from favourites.');
+      });
+    }
     fillSurahGrid();
     var input = $('#surahSearch');
     input.addEventListener('input', debounce(function () { state.ui.surahQ = input.value; fillSurahGrid(); }, 120));
@@ -969,15 +1001,19 @@
       return;
     }
     grid.innerHTML = list.map(function (su) {
-      return '<a class="surah-card reveal" href="surah.html?s=' + su.n + '">' +
-        '<span class="surah-no">' + su.n + '</span>' +
-        '<span class="surah-txt">' +
-          '<span class="surah-name">' + highlight(su.en, state.ui.surahQ) + '</span>' +
-          '<span class="surah-mean">' + highlight(su.t, state.ui.surahQ) + '</span>' +
-          '<span class="surah-meta"><span class="pill pill-' + (su.r === 'M' ? 'meccan' : 'medinan') + '">' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span><span>' + su.c + ' ayat</span></span>' +
-        '</span>' +
-        '<span class="surah-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</span>' +
-      '</a>';
+      var on = isFav('surah', su.n);
+      return '<div class="surah-card reveal" data-surah-n="' + su.n + '">' +
+        '<a class="surah-link" href="surah.html?s=' + su.n + '">' +
+          '<span class="surah-no">' + su.n + '</span>' +
+          '<span class="surah-txt">' +
+            '<span class="surah-name">' + highlight(su.en, state.ui.surahQ) + '</span>' +
+            '<span class="surah-mean">' + highlight(su.t, state.ui.surahQ) + '</span>' +
+            '<span class="surah-meta"><span class="pill pill-' + (su.r === 'M' ? 'meccan' : 'medinan') + '">' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span><span>' + su.c + ' ayat</span></span>' +
+          '</span>' +
+          '<span class="surah-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</span>' +
+        '</a>' +
+        '<button type="button" class="surah-fav' + (on ? ' is-on' : '') + '" data-surah-fav="' + su.n + '" aria-pressed="' + on + '" aria-label="Favourite ' + esc(su.en) + '" title="Favourite this surah">' + IC.favStar + '</button>' +
+      '</div>';
     }).join('');
   }
 
@@ -1077,14 +1113,16 @@
     for (var j = 1; j <= 30; j++) {
       var segs = juzSegments(j), f = segs[0], l = segs[segs.length - 1], cnt = 0;
       segs.forEach(function (sg) { cnt += sg.to - sg.from + 1; });
-      cards += '<a class="surah-card reveal" href="juz.html?j=' + j + '">' +
-        '<span class="surah-no">' + j + '</span>' +
-        '<span class="surah-txt">' +
-          '<span class="surah-name">Juz’ ' + j + '</span>' +
-          '<span class="surah-mean">' + esc(f.su.en) + ' ' + f.su.n + ':' + f.from + ' — ' + esc(l.su.en) + ' ' + l.su.n + ':' + l.to + '</span>' +
-          '<span class="surah-meta"><span>' + cnt + ' ayat</span></span>' +
-        '</span>' +
-      '</a>';
+      cards += '<div class="surah-card reveal">' +
+        '<a class="surah-link" href="juz.html?j=' + j + '">' +
+          '<span class="surah-no">' + j + '</span>' +
+          '<span class="surah-txt">' +
+            '<span class="surah-name">Juz’ ' + j + '</span>' +
+            '<span class="surah-mean">' + esc(f.su.en) + ' ' + f.su.n + ':' + f.from + ' — ' + esc(l.su.en) + ' ' + l.su.n + ':' + l.to + '</span>' +
+            '<span class="surah-meta"><span>' + cnt + ' ayat</span></span>' +
+          '</span>' +
+        '</a>' +
+      '</div>';
     }
     return '<div class="surah-grid" id="juzGrid">' + cards + '</div>';
   }
@@ -1223,9 +1261,20 @@
   }
   var scrollEffectsInit = false;
   function initScrollEffects() {
+    var progressBar = document.querySelector('.scroll-progress');
+    if (!progressBar) {
+      progressBar = document.createElement('div');
+      progressBar.className = 'scroll-progress';
+      var hdr = document.querySelector('.hdr');
+      if (hdr && hdr.parentNode) hdr.parentNode.insertBefore(progressBar, hdr.nextSibling);
+      else document.body.appendChild(progressBar);
+    }
     function sync() {
       var hdr = document.querySelector('.hdr');
       if (hdr) hdr.classList.toggle('is-scrolled', window.scrollY > 8);
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      var pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+      if (progressBar) progressBar.style.width = pct + '%';
     }
     if (!scrollEffectsInit) {
       window.addEventListener('scroll', sync, { passive: true });
@@ -1263,6 +1312,7 @@
         '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
         '<div class="ayah-acts">' +
           '<button type="button" class="ayah-play" data-play="' + num + '" data-audio="' + AYAH_AUDIO_BASE + String(su.n).padStart(3, '0') + String(num).padStart(3, '0') + '.mp3" aria-label="Listen to ayah ' + num + '">Listen</button>' +
+          '<button type="button" class="ayah-bookmark" data-bookmark="' + num + '" title="Bookmark this ayah" aria-label="Bookmark ayah ' + num + '">' + IC.bookmark + ' Bookmark</button>' +
           '<button type="button" class="ayah-dua" data-add-dua="' + num + '" title="Add this ayah as a dua" aria-label="Add ayah ' + num + ' as a dua">' + IC.heart + ' Add as dua</button>' +
         '</div>' +
         (sajda ? '<span class="ayah-sajda">۩ Place of prostration</span>' : '') +
@@ -1279,7 +1329,7 @@
         '<div class="reader-top">' +
           '<a class="btn btn-ghost btn-sm" href="quran.html">' + IC.arrowL + ' All surahs</a>' +
           '<div class="reader-side">' +
-            '<button type="button" class="icon-btn fav-btn' + (isFav('surah', n) ? ' is-on' : '') + '" id="surahFavBtn" aria-pressed="' + isFav('surah', n) + '" aria-label="Favourite this surah">' + IC.favStar + '</button>' +
+            '<button type="button" class="like-btn' + (isFav('surah', n) ? ' is-on' : '') + '" id="surahFavBtn" aria-pressed="' + isFav('surah', n) + '" aria-label="Like or favourite this surah">' + IC.favStar + '<span class="like-txt">Like</span></button>' +
             '<button type="button" class="icon-btn" id="surahBkBtn" aria-label="Bookmark current position">' + IC.bookmark + '</button>' +
           '</div>' +
           '<div class="reader-pager">' +
@@ -1314,6 +1364,12 @@
             '<label class="jump" for="ayahJump"><span>Ayah</span>' +
               '<select id="ayahJump" class="select">' + ayahOptions + '</select>' +
             '</label>' +
+          '</div>' +
+          '<div class="tool-group">' +
+            '<label class="jump" for="bkAyahSel"><span>Bookmark ayah</span>' +
+              '<select id="bkAyahSel" class="select">' + ayahOptions + '</select>' +
+            '</label>' +
+            '<button type="button" class="btn btn-gold btn-sm" id="bkAyahBtn">' + IC.bookmark + ' Save</button>' +
           '</div>' +
         '</div>' +
         '<section class="card fullsurah" aria-labelledby="fsTitle">' +
@@ -1371,12 +1427,27 @@
     $('#ayahList').addEventListener('click', function (e) {
       var pb = e.target.closest ? e.target.closest('.ayah-play') : null;
       if (pb) { toggleAyahAudio(pb); return; }
+      var bk = e.target.closest ? e.target.closest('[data-bookmark]') : null;
+      if (bk) {
+        e.preventDefault();
+        var num = parseInt(bk.getAttribute('data-bookmark'), 10);
+        addBookmark('surah', { s: n, a: num, label: 'Surah ' + su.n + ' · ' + su.en + ' — Ayah ' + num });
+        toast('Bookmarked ayah ' + num + ' of Surah ' + su.n + '.');
+        return;
+      }
       var da = e.target.closest ? e.target.closest('[data-add-dua]') : null;
       if (da) { e.preventDefault(); openAyahDuaForm(n, parseInt(da.getAttribute('data-add-dua'), 10)); return; }
     });
     $('#ayahJump').addEventListener('change', function () {
-      var target = parseInt(this.value, 10);
+      var target = parseInt(getSelectValue(this, '1'), 10);
       scrollToAyah(target, true);
+    });
+    var bkAyahBtn = $('#bkAyahBtn');
+    if (bkAyahBtn) bkAyahBtn.addEventListener('click', function () {
+      var sel = $('#bkAyahSel');
+      var num = sel ? parseInt(getSelectValue(sel, '1'), 10) : 1;
+      addBookmark('surah', { s: n, a: num, label: 'Surah ' + su.n + ' · ' + su.en + ' — Ayah ' + num });
+      toast('Bookmarked ayah ' + num + ' of Surah ' + su.n + '.');
     });
 
     /* favourite this surah */
@@ -1428,7 +1499,7 @@
     el.classList.remove('is-flash');
     void el.offsetWidth;
     el.classList.add('is-flash');
-    var jump = $('#ayahJump'); if (jump) jump.value = String(num);
+    var jump = $('#ayahJump'); if (jump) setSelectValue(jump, num);
     state.last = { s: state.last ? state.last.s : null, a: num };
     if (state.last.s) store.set('alm_last', state.last);
   }
@@ -1472,7 +1543,7 @@
       '</div>';
     var searchInput = $('#duaSearch'), catSelect = $('#duaCat');
     syncDuaCategories(catSelect, state.ui.duasCat);
-    catSelect.addEventListener('change', function () { state.ui.duasCat = catSelect.value; fillDuaList(); });
+    catSelect.addEventListener('change', function () { state.ui.duasCat = getSelectValue(catSelect, 'ALL'); fillDuaList(); });
     searchInput.addEventListener('input', debounce(function () { state.ui.duasQ = searchInput.value; fillDuaList(); }, 120));
     fillDuaList();
   }
@@ -1481,8 +1552,9 @@
     state.duas.forEach(function (d) { var c = (d.category || '').trim(); if (c && !seen[c]) { seen[c] = 1; cats.push(c); } });
     cats.sort();
     select.innerHTML = '<option value="ALL">All categories</option>' + cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
-    select.value = cats.indexOf(current) !== -1 ? current : 'ALL';
-    state.ui.duasCat = select.value;
+    var want = cats.indexOf(current) !== -1 ? current : 'ALL';
+    setSelectValue(select, want);
+    state.ui.duasCat = getSelectValue(select, 'ALL');
   }
   function duaCardHtml(d) {
     var on = isFav('dua', d.id);
@@ -1838,7 +1910,7 @@
     $('#addDuaBtn').addEventListener('click', function () { openDuaForm(null); });
     var sInput = $('#adminSearch'), cSelect = $('#adminCat');
     syncDuaCategories(cSelect, state.ui.adminCat);
-    cSelect.addEventListener('change', function () { state.ui.adminCat = cSelect.value; fillAdminTable(); });
+    cSelect.addEventListener('change', function () { state.ui.adminCat = getSelectValue(cSelect, 'ALL'); fillAdminTable(); });
     sInput.addEventListener('input', debounce(function () { state.ui.adminQ = sInput.value; fillAdminTable(); }, 120));
     fillAdminTable();
   }
@@ -2137,9 +2209,21 @@
     var btn = $('#installBtn');
     if (btn) btn.hidden = true;
   });
+  function updateMenuBadges() {
+    var fb = $('#favBadge'), bb = $('#bkBadge');
+    if (fb) {
+      var fc = (state.favs.surahs || []).length + (state.favs.names || []).length + (state.favs.duas || []).length;
+      fb.textContent = fc; fb.hidden = fc === 0;
+    }
+    if (bb) {
+      var bc = state.bookmarks ? state.bookmarks.length : 0;
+      bb.textContent = bc; bb.hidden = bc === 0;
+    }
+  }
   function initMoreMenu() {
     var btn = $('#moreBtn'), menu = $('#moreMenu');
     if (!btn || !menu) return;
+    updateMenuBadges();
     function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
     function open() { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); }
     btn.addEventListener('click', function (e) {

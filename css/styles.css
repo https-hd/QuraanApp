@@ -758,6 +758,12 @@ body{background:linear-gradient(180deg,var(--paper) 0%,#F3EDE0 100%);transition:
 .more-menu{animation:menu-in .2s var(--ease-out-expo)}
 @keyframes menu-in{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
 .more-item:hover{transform:translateX(3px)}
+
+/* ---------- hamburger menu: count badges ---------- */
+.more-item{gap:10px}
+.more-item-badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;display:inline-grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-size:.7rem;font-weight:800;letter-spacing:.02em;line-height:1}
+[data-theme="dark"] .more-item-badge{background:rgba(231,200,124,.16);color:#E7C87C}
+.more-item-badge[hidden]{display:none}
 .more-item{transition:background .16s,color .16s,transform .16s}
 
 /* ---------- footer ornament ---------- */
@@ -777,3 +783,121 @@ body{background:linear-gradient(180deg,var(--paper) 0%,#F3EDE0 100%);transition:
 
 /* ---------- search results stagger ---------- */
 .sr-group{animation:head-in .4s ease both}
+
+/* ============================================================
+   REVISION 2 — tighter hero, clearer pattern, modern search,
+   hover dedup, scroll progress, Like/Bookmark controls
+   ============================================================ */
+
+/* ---------- scroll progress bar ---------- */
+.scroll-progress{position:fixed;top:calc(var(--header-h) - 1px);left:0;height:3px;width:0;z-index:59;background:linear-gradient(90deg,#E7C87C,#A97F1D 45%,#2E8C86);box-shadow:0 0 14px rgba(231,200,124,.5);transition:width .12s ease-out;border-radius:0 3px 3px 0;pointer-events:none}
+
+/* ---------- ambient body glow ---------- */
+body{background-image:none}
+[data-theme="light"] body{background:radial-gradient(ellipse 90% 55% at 15% -8%, rgba(231,200,124,.16) 0%, transparent 55%),radial-gradient(ellipse 80% 50% at 95% 0%, rgba(46,140,134,.12) 0%, transparent 55%),linear-gradient(180deg,var(--paper) 0%,#F3EDE0 100%)}
+[data-theme="dark"] body{background:radial-gradient(ellipse 85% 55% at 12% -6%, rgba(46,140,134,.20) 0%, transparent 55%),radial-gradient(ellipse 85% 48% at 100% 0%, rgba(169,127,29,.14) 0%, transparent 52%),linear-gradient(180deg,#0C1412 0%,#0A110F 100%)}
+
+/* ---------- hero: tighter, clearer pattern ---------- */
+.hero{min-height:0;padding:clamp(34px,4.5vw,52px) 0 clamp(38px,4.5vw,50px);align-items:flex-start}
+.hero-img{opacity:1}
+.hero-wash{background:radial-gradient(ellipse at 50% 12%, rgba(9,22,21,.10) 0%, transparent 52%),linear-gradient(180deg, rgba(9,22,21,.34) 0%, rgba(9,22,21,.46) 50%, rgba(9,22,21,.66) 100%)}
+.hero-stars{opacity:.42;animation:none}
+.hero-geo-1{width:64px;height:64px;top:12%;left:8%;animation-duration:14s}
+.hero-geo-2{width:44px;height:44px;top:58%;right:7%;animation-duration:12s}
+.hero-geo-3{width:34px;height:34px;bottom:10%;left:18%;animation-duration:16s}
+.hero-star{width:58px;height:58px;margin-bottom:14px;animation-duration:7s}
+.hero-star svg{width:28px;height:28px}
+.hero .eyebrow{margin-bottom:5px;letter-spacing:.24em}
+.hero-title{margin:4px 0 0}
+.hero-ar{margin:8px 0 8px;font-size:clamp(1.4rem,2.8vw,1.9rem)}
+.hero-sub{margin:0 0 14px;max-width:48ch;font-size:1rem}
+.ornament-rule{margin:0 0 14px}
+.hero .searchbox{margin-top:6px}
+@media (max-width:720px){
+  .hero{padding:28px 0 34px}
+  .hero-geo-1{width:48px;height:48px;left:2%}
+  .hero-geo-2{width:36px;height:36px;right:2%}
+  .hero-geo-3{display:none}
+  .hero-star{width:50px;height:50px}
+}
+
+/* ---------- searchbox: modern glass ---------- */
+.hero .searchbox{background:rgba(10,26,23,.58);border:1px solid rgba(231,200,124,.30);box-shadow:0 22px 44px -18px rgba(0,0,0,.7);backdrop-filter:blur(10px) saturate(1.2);-webkit-backdrop-filter:blur(10px) saturate(1.2);transition:border-color .25s,box-shadow .25s,transform .25s}
+.hero .searchbox:focus-within{border-color:rgba(231,200,124,.85);box-shadow:0 0 0 4px rgba(231,200,124,.18),0 24px 46px -18px rgba(0,0,0,.74);transform:scale(1.012);animation:none}
+.hero .searchbox-ic{color:#E7C87C}
+.hero .searchbox input{color:#F8F3E4}
+.hero .searchbox input::placeholder{color:rgba(243,238,227,.46)}
+.hero .kbd{background:rgba(231,200,124,.14);color:#E7C87C;border-color:rgba(231,200,124,.34)}
+
+/* ---------- hero stat strip ---------- */
+.stat-strip{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:18px;padding:11px 20px;border-radius:999px;background:rgba(10,26,23,.44);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);flex-wrap:wrap}
+.stat{display:flex;align-items:baseline;gap:7px;line-height:1}
+.stat strong{font-family:var(--font-display);font-weight:700;font-size:1.28rem;color:#F6EFD9}
+.stat span{font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(243,238,227,.62)}
+.stat-sep{width:1px;height:18px;background:rgba(255,255,255,.16)}
+@media (max-width:560px){.stat-strip{gap:10px;padding:10px 12px;margin-top:16px}.stat strong{font-size:1.05rem}.stat-sep{height:14px}}
+
+/* ---------- hover dedup (one effect per card) ---------- */
+.coll::before{display:none}
+.coll:hover .coll-ic{transform:none;background:var(--accent-soft);color:var(--accent);box-shadow:none;border-color:var(--accent-line)}
+.coll:hover{transform:translateY(-3px);border-color:var(--gold-line);box-shadow:0 18px 36px -20px rgba(15,40,35,.42)}
+.continue:hover .continue-ic{transform:none}
+.continue:hover{transform:translateY(-2px);box-shadow:0 16px 32px -18px rgba(122,90,13,.4)}
+
+/* ---------- surah card + Like button ---------- */
+.surah-card{position:relative;display:block;padding:0;overflow:hidden}
+.surah-card .surah-link{display:flex;align-items:center;gap:13px;width:100%;height:100%;padding:13px 46px 13px 16px;text-decoration:none;color:inherit;box-sizing:border-box}
+.surah-card:hover{transform:translateY(-2px);border-color:var(--gold-line);box-shadow:0 16px 34px -18px rgba(15,40,35,.36)}
+.surah-fav{position:absolute;top:10px;right:10px;z-index:2;width:31px;height:31px;border-radius:999px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);color:var(--ink-3);cursor:pointer;transition:transform .18s var(--ease-out-expo),color .16s,background .16s,border-color .16s,box-shadow .16s;box-shadow:0 2px 6px rgba(0,0,0,.10)}
+.surah-fav svg{width:15px;height:15px}
+.surah-fav:hover{color:var(--gold-ink);background:var(--gold-soft);border-color:var(--gold-line);transform:scale(1.12)}
+.surah-fav:active{transform:scale(.96)}
+.surah-fav.is-on{color:var(--gold-ink);background:var(--gold-soft);border-color:var(--gold-line);box-shadow:0 6px 16px -8px rgba(122,90,13,.5)}
+.surah-fav.is-on svg{fill:currentColor;animation:star-pop .38s var(--ease-out-expo)}
+.surah-ar{max-width:40%}
+@media (max-width:560px){.surah-card .surah-link{padding:12px 42px 12px 13px}.surah-ar{max-width:38%}}
+.surah-no{transition:transform .2s var(--ease-out-expo),background .2s,color .2s}
+.surah-card:hover .surah-no{transform:scale(1.06)}
+
+/* ---------- surah reader: Like pill ---------- */
+.like-btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 16px;border-radius:999px;background:var(--surface);border:1px solid var(--line-2);color:var(--ink-2);font-weight:700;font-size:.8rem;letter-spacing:.03em;cursor:pointer;white-space:nowrap;transition:background .18s,border-color .18s,color .18s,transform .18s var(--ease-out-expo),box-shadow .18s}
+.like-btn svg{width:15px;height:15px}
+.like-btn:hover{border-color:var(--gold-line);color:var(--gold-ink);transform:translateY(-1px)}
+.like-btn.is-on{background:linear-gradient(135deg,#FAF0D6,#F1E2B8);border-color:var(--gold-line);color:var(--gold-ink);box-shadow:0 8px 20px -10px rgba(122,90,13,.5)}
+.like-btn.is-on svg{fill:currentColor;animation:star-pop .4s var(--ease-out-expo)}
+@media (max-width:560px){.like-btn{padding:0 12px;font-size:.74rem}}
+
+/* ---------- surah reader: per-ayah bookmark + ayah picker ---------- */
+.ayah-bookmark{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;font-weight:700;font-size:.76rem;color:var(--gold-ink);background:var(--gold-soft);border:1px solid var(--gold-line);cursor:pointer;transition:transform .15s var(--ease-out-expo),background .15s}
+.ayah-bookmark svg{width:13px;height:13px}
+.ayah-bookmark:hover{transform:translateY(-1px);background:var(--gold-soft);box-shadow:0 6px 14px -8px rgba(122,90,13,.5)}
+.ayah-bookmark:active{transform:scale(.96)}
+.bk-ayah-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bk-ayah-group .jump>span{color:var(--gold-ink);text-transform:uppercase;font-size:.68rem;letter-spacing:.08em}
+
+/* ---------- surah head: pattern panel ---------- */
+.surah-head{position:relative;overflow:hidden;border:1px solid rgba(231,200,124,.25);background:#0C1E1C;color:#F3EDDD;background-image:url('../assets/islamic-pattern.jpg');background-size:cover;background-position:center 30%}
+.surah-head::before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(180deg,rgba(9,22,21,.62),rgba(9,22,21,.66))}
+.surah-head>*{position:relative;z-index:1}
+.surah-head .eyebrow{color:#E7C87C}
+.surah-head-ar{color:#F0E2B8}
+.surah-head-en{color:rgba(243,238,227,.82)}
+.surah-head-en strong{color:#F6EFD9}
+.surah-head .surah-head-en{font-size:1.1rem}
+@media (max-width:560px){.surah-head-ar{font-size:1.7rem}}
+
+/* ---------- modern empty state ---------- */
+.empty{background:linear-gradient(160deg,var(--surface) 0%,var(--surface-2) 100%);box-shadow:var(--shadow-1)}
+
+/* ---------- hero-star and ayah play polish ---------- */
+.ayah-play{position:relative;transition:transform .15s var(--ease-out-expo),border-color .15s,background .15s}
+.ayah-play:hover{transform:translateY(-1px)}
+
+/* ---------- empty Results / glass ---------- */
+.gresults{animation:head-in .3s ease both}
+.sr-group{box-shadow:var(--shadow-lift)}
+
+@media (prefers-reduced-motion:reduce){
+  .hero-stars,.hero-geo,.hero-star,.searchbox:focus-within{animation:none !important}
+  .stat-strip,.sr-group,.gresults,.surah-card:hover,.surah-card .surah-link{transition:none !important;animation:none !important}
+}
