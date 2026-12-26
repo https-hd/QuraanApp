@@ -109,6 +109,7 @@
     plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     play: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8.4 6.1v11.8a.65.65 0 0 0 1 .55l9.4-5.9a.65.65 0 0 0 0-1.1l-9.4-5.9a.65.65 0 0 0-1 .55z" fill="currentColor"/></svg>',
     pause: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="6.6" y="5" width="3.9" height="14" rx="1.4" fill="currentColor"/><rect x="13.5" y="5" width="3.9" height="14" rx="1.4" fill="currentColor"/></svg>',
+    share: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V4"/><path d="M8 7.2 12 3l4 4.2"/><path d="M5 12.2v5.6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.6"/></svg>',
     eye: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
     bookmark: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h10a1 1 0 0 1 1 1V20.4l-6-4.4-6 4.4V4.8a1 1 0 0 1 1-1z"/></svg>',
     favStar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.2 6.6 20.1l1-6.1-4.4-4.3 6.1-.9z"/></svg>',
@@ -1079,7 +1080,9 @@
       return;
     }
     stopAyahAudio(); stopPlaylist();
-    var a = new Audio(btn.getAttribute('data-audio'));
+    var sn = parseInt(btn.getAttribute('data-sn'), 10), an = parseInt(btn.getAttribute('data-a'), 10);
+    var url = (sn >= 1 && an >= 1) ? audioUrl(sn, an) : btn.getAttribute('data-audio');
+    var a = new Audio(url);
     applySpeed(a);
     ayahAudio = a; ayahBtn = btn;
     a.addEventListener('play', function () { setPlayLabel(btn, true); });
@@ -1110,7 +1113,9 @@
     if (i >= p.items.length) { stopPlaylist(); return; }
     p.idx = i; p.paused = false;
     if (p.ui.onIndex) p.ui.onIndex(i);
-    var a = new Audio(p.items[i].url); p.audio = a; applySpeed(a);
+    var it = p.items[i];
+    var url = (it && it.sn != null && it.an != null) ? audioUrl(it.sn, it.an) : (it && it.url);
+    var a = new Audio(url); p.audio = a; applySpeed(a);
     a.onended = function () { playlistAt(p, i + 1); };
     a.onerror = function () { if (playlist === p) { toast('Could not load the recitation. Check your connection.', true); stopPlaylist(); } };
     a.play().catch(function () { if (playlist === p) { toast('Could not play the recitation.', true); stopPlaylist(); } });
@@ -1347,12 +1352,12 @@
       for (var a = sg.from; a <= sg.to; a++) {
         var idx = a - 1, k = items.length;
         var url = audioUrl(su.n, a);
-        items.push({ url: url, name: su.n + ':' + a });
+        items.push({ sn: su.n, an: a, url: url, name: su.n + ':' + a });
         body += '<article class="ayah card" id="jy-' + k + '">' +
           '<p class="ayah-ar" lang="ar" dir="rtl">' + esc(su.a[idx]) + '<span class="ayah-medal" title="Ayah ' + a + '">' + a + '</span></p>' +
           (su.tr[idx] ? '<p class="ayah-tl" lang="en">' + esc(su.tr[idx]) + '</p>' : '') +
           '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
-          '<button type="button" class="ayah-play" data-play="' + k + '" data-audio="' + url + '" aria-label="Listen to ayah ' + su.n + ':' + a + '">Listen</button>' +
+          '<button type="button" class="ayah-play" data-play="' + k + '" data-sn="' + su.n + '" data-a="' + a + '" aria-label="Listen to ayah ' + su.n + ':' + a + '">Listen</button>' +
         '</article>';
         fullBody += '<span class="fs-ay jz-ay" data-fs="' + k + '">' + esc(su.a[idx]) + '<span class="fs-num">' + a + '</span></span> ';
         fullVerseMeta.push({ n: su.n, a: a, ar: su.en, arc: su.ar });
@@ -1521,7 +1526,7 @@
         (su.tr[idx] ? '<p class="ayah-tl" lang="en">' + esc(su.tr[idx]) + '</p>' : '') +
         '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
         '<div class="ayah-acts">' +
-          '<button type="button" class="ayah-play" data-play="' + num + '" data-audio="' + audioUrl(su.n, num) + '" aria-label="Listen to ayah ' + num + '">Listen</button>' +
+          '<button type="button" class="ayah-play" data-play="' + num + '" data-sn="' + su.n + '" data-a="' + num + '" aria-label="Listen to ayah ' + num + '">Listen</button>' +
           '<button type="button" class="ayah-bookmark" data-bookmark="' + num + '" title="Bookmark this ayah" aria-label="Bookmark ayah ' + num + '">' + IC.bookmark + ' Bookmark</button>' +
           '<button type="button" class="ayah-dua" data-add-dua="' + num + '" title="Add this ayah as a dua" aria-label="Add ayah ' + num + ' as a dua">' + IC.heart + ' Add as dua</button>' +
         '</div>' +
@@ -1529,7 +1534,7 @@
       '</article>';
     }).join('');
 
-    var fsItems = su.a.map(function (ar, idx) { return { url: audioUrl(n, idx + 1), name: 'Ayah ' + (idx + 1) }; });
+    var fsItems = su.a.map(function (ar, idx) { return { sn: n, an: idx + 1, name: 'Ayah ' + (idx + 1) }; });
     var fullHtml = su.a.map(function (ar, idx) {
       return '<span class="fs-ay" data-fs="' + (idx + 1) + '">' + esc(ar) + '<span class="fs-num">' + (idx + 1) + '</span></span> ';
     }).join('');
@@ -1632,8 +1637,12 @@
     });
     bindPlaylistControls({
       key: 'surah-' + n, items: fsItems, playBtn: $('#fsPlay'), nowEl: $('#fsNow'),
-      startLabel: 'Play whole surah', root: $('#fsText'), iconMode: true,
-      el: function (i) { return document.querySelector('#fsText .fs-ay[data-fs="' + (i + 1) + '"]'); },
+      startLabel: 'Play whole surah', root: $('#readerRoot'), iconMode: true,
+      el: function (i) {
+        var verseEl = document.getElementById('ayah-' + (i + 1));
+        if (verseEl && !$('#readerRoot').classList.contains('is-full')) return verseEl;
+        return document.querySelector('#fsText .fs-ay[data-fs="' + (i + 1) + '"]');
+      },
       label: function (i) { return 'Playing ayah ' + (i + 1) + ' of ' + fsItems.length; }
     });
     $('#ayahList').addEventListener('click', function (e) {
@@ -2475,6 +2484,38 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !menu.hidden) close(); });
   }
 
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    if (/iPad|iPhone|iPod/.test(ua)) return true;
+    try { if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true; } catch (e) {}
+    return false;
+  }
+  function isStandalone() {
+    try { if (navigator.standalone === true) return true; } catch (e) {}
+    try { if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true; } catch (e) {}
+    return false;
+  }
+  function dismissIOSInstallHint() {
+    store.set('alm_ios_hint_dismissed', true);
+    var el = $('#iosHint'); if (el) el.remove();
+  }
+  function showIOSInstallHint() {
+    if (!isIOS() || isStandalone()) return;
+    if (store.get('alm_ios_hint_dismissed', false)) return;
+    if ($('#iosHint')) return;
+    var hint = document.createElement('div');
+    hint.id = 'iosHint';
+    hint.className = 'ios-hint';
+    hint.setAttribute('role', 'note');
+    hint.setAttribute('aria-label', 'Add Al-Maktabah to your Home Screen');
+    hint.innerHTML =
+      '<span class="ios-hint-ic" aria-hidden="true">' + IC.share + '</span>' +
+      '<span class="ios-hint-txt">Add <strong>Al-Maktabah</strong> to your Home Screen — tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</span>' +
+      '<button type="button" class="ios-hint-x" aria-label="Dismiss install hint">' + IC.x + '</button>';
+    document.body.appendChild(hint);
+    var closeBtn = hint.querySelector('.ios-hint-x');
+    if (closeBtn) closeBtn.addEventListener('click', dismissIOSInstallHint);
+  }
   function initAppChrome() {
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
       window.addEventListener('load', function () {
@@ -2494,6 +2535,7 @@
         }).catch(function () {});
       } catch (e) {}
     });
+    try { setTimeout(showIOSInstallHint, 900); } catch (e) {}
   }
 
   /* ------------------------------------------------------------------
