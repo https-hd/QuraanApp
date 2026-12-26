@@ -109,6 +109,7 @@
     plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     play: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8.4 6.1v11.8a.65.65 0 0 0 1 .55l9.4-5.9a.65.65 0 0 0 0-1.1l-9.4-5.9a.65.65 0 0 0-1 .55z" fill="currentColor"/></svg>',
     pause: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="6.6" y="5" width="3.9" height="14" rx="1.4" fill="currentColor"/><rect x="13.5" y="5" width="3.9" height="14" rx="1.4" fill="currentColor"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.8" fill="currentColor"/></svg>',
     share: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V4"/><path d="M8 7.2 12 3l4 4.2"/><path d="M5 12.2v5.6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.6"/></svg>',
     eye: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
     bookmark: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h10a1 1 0 0 1 1 1V20.4l-6-4.4-6 4.4V4.8a1 1 0 0 1 1-1z"/></svg>',
@@ -1149,7 +1150,7 @@
     };
     var ui = {
       onIndex: function (i) { setPlay(true); o.nowEl.textContent = o.label(i); if (o.stopBtn) o.stopBtn.disabled = false; mark(i); },
-      onPause: function () { setPlay(false); },
+      onPause: function () { setPlay(false); if (o.stopBtn) o.stopBtn.disabled = false; },
       onResume: function () { setPlay(true); },
       onStop: function () { setPlay(false); if (o.stopBtn) o.stopBtn.disabled = true; o.nowEl.textContent = ''; mark(-1); }
     };
@@ -1391,11 +1392,14 @@
           '</div>' +
           qaariSpeedHtml() +
         '</div>' +
-        '<p class="fs-now" id="jzNow" aria-live="polite"></p>' +
         '<section class="card fullsurah" aria-label="Full juz — Juz’ ' + j + '">' +
           '<div class="fs-text" id="jzText" lang="ar" dir="rtl">' + fullBody + '</div>' +
         '</section>' +
-        '<button type="button" class="miniplay" id="jzPlay" aria-label="Play whole juz’" aria-pressed="false"></button>' +
+        '<div class="player-bar" role="group" aria-label="Whole juz playback">' +
+          '<button type="button" class="player-bar-btn" id="jzPlay" aria-label="Play whole juz’" aria-pressed="false"></button>' +
+          '<button type="button" class="player-bar-stop" id="jzPlayStop" aria-label="Stop recitation" disabled>' + IC.stop + '</button>' +
+          '<p class="player-bar-label" id="jzNow" aria-live="polite"></p>' +
+        '</div>' +
         '<div id="juzBody">' + body + '</div>' +
       '</div>';
     var root = $('#readerRoot');
@@ -1433,7 +1437,7 @@
       toast("Juz' " + j + ' bookmarked.');
     });
     bindPlaylistControls({
-      key: 'juz-' + j, items: items, playBtn: $('#jzPlay'), nowEl: $('#jzNow'),
+      key: 'juz-' + j, items: items, playBtn: $('#jzPlay'), nowEl: $('#jzNow'), stopBtn: $('#jzPlayStop'),
       startLabel: 'Play whole juz’', root: $('#readerRoot'), iconMode: true,
       el: function (i) {
         var verseEl = document.getElementById('jy-' + i);
@@ -1543,10 +1547,6 @@
       '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + (fullMode ? ' is-full' : '') + '" id="readerRoot">' +
         '<div class="reader-top">' +
           '<a class="btn btn-ghost btn-sm" href="quran.html">' + IC.arrowL + ' All surahs</a>' +
-          '<div class="reader-side">' +
-            '<button type="button" class="like-btn' + (isFav('surah', n) ? ' is-on' : '') + '" id="surahFavBtn" aria-pressed="' + isFav('surah', n) + '" aria-label="Like or favourite this surah">' + IC.favStar + '<span class="like-txt">Like</span></button>' +
-            '<button type="button" class="icon-btn" id="surahBkBtn" aria-label="Bookmark current position">' + IC.bookmark + '</button>' +
-          '</div>' +
           '<div class="reader-pager">' +
             (prev ? '<a class="btn btn-outline btn-sm" href="surah.html?s=' + prev.n + '" aria-label="Previous surah: ' + esc(prev.en) + '">' + IC.arrowL + ' ' + esc(prev.en) + '</a>' : '') +
             '<span class="reader-pos">' + n + ' / 114</span>' +
@@ -1554,6 +1554,10 @@
           '</div>' +
         '</div>' +
         '<header class="card surah-head">' +
+          '<div class="surah-head-acts" role="toolbar" aria-label="Surah actions">' +
+            '<button type="button" class="surah-band-act like-btn' + (isFav('surah', n) ? ' is-on' : '') + '" id="surahFavBtn" aria-pressed="' + isFav('surah', n) + '" aria-label="Like or favourite this surah">' + IC.favStar + '</button>' +
+            '<button type="button" class="surah-band-act" id="surahBkBtn" aria-label="Bookmark current position">' + IC.bookmark + '</button>' +
+          '</div>' +
           '<p class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + ' · ' + su.c + ' ayat</p>' +
           '<div class="surah-head-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</div>' +
           '<p class="surah-head-en"><strong>' + esc(su.en) + '</strong> — ' + esc(su.t) + '</p>' +
@@ -1589,10 +1593,13 @@
           qaariSpeedHtml() +
         '</div>' +
         '<section class="card fullsurah" aria-label="Full surah — Surah ' + su.n + '">' +
-          '<p class="fs-now" id="fsNow" aria-live="polite"></p>' +
           '<div class="fs-text" id="fsText" lang="ar" dir="rtl">' + fullHtml + '</div>' +
         '</section>' +
-        '<button type="button" class="miniplay" id="fsPlay" aria-label="Play whole surah" aria-pressed="false"></button>' +
+        '<div class="player-bar" role="group" aria-label="Whole surah playback">' +
+          '<button type="button" class="player-bar-btn" id="fsPlay" aria-label="Play whole surah" aria-pressed="false"></button>' +
+          '<button type="button" class="player-bar-stop" id="fsPlayStop" aria-label="Stop recitation" disabled>' + IC.stop + '</button>' +
+          '<p class="player-bar-label" id="fsNow" aria-live="polite"></p>' +
+        '</div>' +
         '<div class="ayah-list" id="ayahList"  style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' + ayahsHtml + '</div>' +
         '<nav class="reader-end" aria-label="Surah navigation">' +
           (prev ? '<a class="pn" href="surah.html?s=' + prev.n + '"><span class="eyebrow">' + IC.arrowL + ' Previous</span><strong>' + esc(prev.en) + '</strong><span>' + esc(prev.t) + '</span></a>' : '<span class="pn pn-off"></span>') +
@@ -1636,7 +1643,7 @@
       });
     });
     bindPlaylistControls({
-      key: 'surah-' + n, items: fsItems, playBtn: $('#fsPlay'), nowEl: $('#fsNow'),
+      key: 'surah-' + n, items: fsItems, playBtn: $('#fsPlay'), nowEl: $('#fsNow'), stopBtn: $('#fsPlayStop'),
       startLabel: 'Play whole surah', root: $('#readerRoot'), iconMode: true,
       el: function (i) {
         var verseEl = document.getElementById('ayah-' + (i + 1));
