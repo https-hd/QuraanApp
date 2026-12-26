@@ -75,6 +75,7 @@
   var IC = {
     search: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.4-3.4"/></svg>',
     star: '<svg viewBox="0 0 40 40" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9.5" y="9.5" width="21" height="21"/><rect x="9.5" y="9.5" width="21" height="21" transform="rotate(45 20 20)"/><circle cx="20" cy="20" r="5"/></svg>',
+    star8: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/><rect x="6" y="6" width="12" height="12" transform="rotate(45 12 12)"/></svg>',
     book: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.2C10 4.8 7.6 4.2 4.5 4.2v14.6c3.1 0 5.5.6 7.5 2 2-1.4 4.4-2 7.5-2V4.2c-3.1 0-5.5.6-7.5 2z"/><path d="M12 6.2v14.6"/></svg>',
     names: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.1 6 6.2 2.1-6.2 2.1-2.1 6-2.1-6-6.2-2.1 6.2-2.1z"/></svg>',
     heart: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.2S4.8 15.8 4.8 10.2A3.9 3.9 0 0 1 12 7.7a3.9 3.9 0 0 1 7.2 2.5c0 5.6-7.2 10-7.2 10z"/></svg>',
@@ -484,6 +485,8 @@
     } catch (err) {
       view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Something went wrong</h2><p class="empty-sub">' + esc(err && err.message) + '</p><a class="btn btn-primary" href="index.html">Back to home</a></div></div>';
     }
+    markReveals();
+    initScrollEffects();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
   window.addEventListener('hashchange', function () { renderPage(); });
@@ -642,7 +645,7 @@
       var su = state.quran.surahs[last.s - 1];
       if (su) {
         continueHtml =
-          '<a class="continue" href="surah.html?s=' + su.n + '&a=' + (last.a || 1) + '">' +
+          '<a class="continue reveal" href="surah.html?s=' + su.n + '&a=' + (last.a || 1) + '">' +
             '<span class="continue-ic">' + IC.book + '</span>' +
             '<span class="continue-txt">' +
               '<span class="eyebrow">Continue reading</span>' +
@@ -654,47 +657,54 @@
     }
     var duaCount = state.duas.length;
     view.innerHTML =
-      '<section class="hero"><div class="container hero-in">' +
-        '<div class="hero-star">' + IC.star + '</div>' +
-        '<p class="eyebrow">Assalamu ‘alaykum</p>' +
-        '<h1 class="hero-title">Al-Maktabah</h1>' +
-        '<p class="hero-ar" lang="ar" dir="rtl">المكتبة</p>' +
-        '<p class="hero-sub">A quiet library for your day — the Noble Qur’an with translation, the 99 Names of Allah, and duas.</p>' +
-        '<div class="searchbox">' +
-          '<span class="searchbox-ic">' + IC.search + '</span>' +
-          '<input id="homeSearch" type="search" placeholder="Search surahs, ayat, names or duas…" autocomplete="off" aria-label="Search the library" />' +
-          '<span class="kbd">/</span>' +
+      '<section class="hero">' +
+        '<div class="hero-bg" aria-hidden="true"><div class="hero-img"></div><div class="hero-stars"></div><div class="hero-wash"></div></div>' +
+        '<div class="hero-geo hero-geo-1" aria-hidden="true">' + IC.star8 + '</div>' +
+        '<div class="hero-geo hero-geo-2" aria-hidden="true">' + IC.star8 + '</div>' +
+        '<div class="hero-geo hero-geo-3" aria-hidden="true">' + IC.star8 + '</div>' +
+        '<div class="container hero-in">' +
+          '<div class="hero-star reveal" aria-hidden="true">' + IC.star8 + '</div>' +
+          '<p class="eyebrow reveal">Assalamu ‘alaykum</p>' +
+          '<h1 class="hero-title gold-text reveal">Al-Maktabah</h1>' +
+          '<p class="hero-ar reveal" lang="ar" dir="rtl">المكتبة</p>' +
+          '<p class="hero-sub reveal">A quiet library for your day — the Noble Qur’an with translation, the 99 Names of Allah, and duas.</p>' +
+          '<div class="ornament-rule reveal" aria-hidden="true"><span class="or-line"></span><span class="or-star">' + IC.star8 + '</span><span class="or-line"></span></div>' +
+          '<div class="searchbox reveal">' +
+            '<span class="searchbox-ic">' + IC.search + '</span>' +
+            '<input id="homeSearch" type="search" placeholder="Search surahs, ayat, names or duas…" autocomplete="off" aria-label="Search the library" />' +
+            '<span class="kbd">/</span>' +
+          '</div>' +
+          '<div id="homeResults" class="gresults hidden"></div>' +
         '</div>' +
-        '<div id="homeResults" class="gresults hidden"></div>' +
-      '</div></section>' +
+      '</section>' +
       '<div class="container home-body">' +
         continueHtml +
         '<div class="coll-grid">' +
-          '<a class="coll card" href="favorites.html">' +
+          '<a class="coll card reveal" href="favorites.html">' +
             '<span class="coll-ic">' + IC.favStar + '</span>' +
             '<h2 class="coll-title">Favourites</h2>' +
             '<p class="coll-desc">Surahs, names and duas you marked as favourites.</p>' +
             '<span class="coll-meta">View ' + IC.arrowR + '</span>' +
           '</a>' +
-          '<a class="coll card" href="bookmarks.html">' +
+          '<a class="coll card reveal" href="bookmarks.html">' +
             '<span class="coll-ic">' + IC.bookmark + '</span>' +
             '<h2 class="coll-title">Bookmarks</h2>' +
             '<p class="coll-desc">Reading positions you saved — continue where you left off.</p>' +
             '<span class="coll-meta">Open ' + IC.arrowR + '</span>' +
           '</a>' +
-          '<a class="coll card" href="names.html">' +
+          '<a class="coll card reveal" href="names.html">' +
             '<span class="coll-ic">' + IC.names + '</span>' +
             '<h2 class="coll-title">99 Names of Allah</h2>' +
             '<p class="coll-desc">The most beautiful names, with their meanings.</p>' +
             '<span class="coll-meta">Explore ' + IC.arrowR + '</span>' +
           '</a>' +
-          '<a class="coll card" href="quran.html">' +
+          '<a class="coll card reveal" href="quran.html">' +
             '<span class="coll-ic">' + IC.book + '</span>' +
             '<h2 class="coll-title">The Noble Qur’an</h2>' +
             '<p class="coll-desc">All 114 surahs and 6,236 ayat — Arabic, transliteration and translation.</p>' +
             '<span class="coll-meta">Read ' + IC.arrowR + '</span>' +
           '</a>' +
-          '<a class="coll card" href="duas.html">' +
+          '<a class="coll card reveal" href="duas.html">' +
             '<span class="coll-ic">' + IC.heart + '</span>' +
             '<h2 class="coll-title">Duas &amp; Dhikr</h2>' +
             '<p class="coll-desc">' + (duaCount ? duaCount + ' saved supplication' + (duaCount === 1 ? '' : 's') + ' with meanings.' : 'Supplications with meanings — add your own anytime.') + '</p>' +
@@ -834,7 +844,7 @@
     }
     grid.innerHTML = list.map(function (nm) {
       var on = isFav('name', nm.n);
-      return '<div class="name-card" data-name="' + nm.n + '" role="button" tabindex="0" aria-label="' + nm.n + '. ' + esc(nm.tr) + ' — ' + esc(nm.en) + '">' +
+      return '<div class="name-card reveal" data-name="' + nm.n + '" role="button" tabindex="0" aria-label="' + nm.n + '. ' + esc(nm.tr) + ' — ' + esc(nm.en) + '">' +
         '<button type="button" class="name-fav' + (on ? ' is-on' : '') + '" data-fav-name="' + nm.n + '" aria-label="Favourite ' + esc(nm.tr) + '" aria-pressed="' + on + '">' + IC.favStar + '</button>' +
         '<span class="name-num">' + nm.n + '</span>' +
         '<span class="name-ar" lang="ar" dir="rtl">' + esc(nm.ar) + '</span>' +
@@ -959,7 +969,7 @@
       return;
     }
     grid.innerHTML = list.map(function (su) {
-      return '<a class="surah-card" href="surah.html?s=' + su.n + '">' +
+      return '<a class="surah-card reveal" href="surah.html?s=' + su.n + '">' +
         '<span class="surah-no">' + su.n + '</span>' +
         '<span class="surah-txt">' +
           '<span class="surah-name">' + highlight(su.en, state.ui.surahQ) + '</span>' +
@@ -1067,7 +1077,7 @@
     for (var j = 1; j <= 30; j++) {
       var segs = juzSegments(j), f = segs[0], l = segs[segs.length - 1], cnt = 0;
       segs.forEach(function (sg) { cnt += sg.to - sg.from + 1; });
-      cards += '<a class="surah-card" href="juz.html?j=' + j + '">' +
+      cards += '<a class="surah-card reveal" href="juz.html?j=' + j + '">' +
         '<span class="surah-no">' + j + '</span>' +
         '<span class="surah-txt">' +
           '<span class="surah-name">Juz’ ' + j + '</span>' +
@@ -1184,6 +1194,44 @@
       if (pb) toggleAyahAudio(pb);
     });
     try { window.scrollTo(0, 0); } catch (err) {}
+  }
+
+  /* ------------------------------------------------------------------
+     Scroll-reveal — cards/sections fade in as they enter the viewport
+     ------------------------------------------------------------------ */
+  var revealObserver = null;
+  function markReveals(scope) {
+    scope = scope || view;
+    if (!scope) return;
+    if (!revealObserver) {
+      try {
+        revealObserver = new IntersectionObserver(function (entries) {
+          entries.forEach(function (en) {
+            if (en.isIntersecting) {
+              en.target.classList.add('is-in');
+              revealObserver.unobserve(en.target);
+            }
+          });
+        }, { rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
+      } catch (e) { return; }
+    }
+    var els = scope.querySelectorAll('.reveal:not(.is-in)');
+    for (var i = 0; i < els.length; i++) {
+      els[i].style.transitionDelay = (Math.min(i, 10) * 45) + 'ms';
+      revealObserver.observe(els[i]);
+    }
+  }
+  var scrollEffectsInit = false;
+  function initScrollEffects() {
+    function sync() {
+      var hdr = document.querySelector('.hdr');
+      if (hdr) hdr.classList.toggle('is-scrolled', window.scrollY > 8);
+    }
+    if (!scrollEffectsInit) {
+      window.addEventListener('scroll', sync, { passive: true });
+      scrollEffectsInit = true;
+    }
+    sync();
   }
 
   var BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
@@ -1438,7 +1486,7 @@
   }
   function duaCardHtml(d) {
     var on = isFav('dua', d.id);
-    return '<article class="card dua">' +
+    return '<article class="card dua reveal">' +
       '<button type="button" class="dua-fav' + (on ? ' is-on' : '') + '" data-fav-dua="' + esc(d.id) + '" aria-label="Favourite ' + esc(d.title) + '" aria-pressed="' + on + '">' + IC.favStar + '</button>' +
       '<div class="dua-top">' +
         '<h2 class="dua-title">' + esc(d.title) + '</h2>' +
@@ -1498,7 +1546,7 @@
       href = 'juz.html?j=' + b.j;
     }
     var when = b.created_at ? '<span class="bk-when">' + esc(new Date(b.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) + '</span>' : '';
-    return '<div class="card bk-card" data-bk="' + esc(b.id) + '">' +
+    return '<div class="card bk-card reveal" data-bk="' + esc(b.id) + '">' +
       '<span class="bk-ic">' + IC.bookmark + '</span>' +
       '<div class="bk-body">' +
         '<h2 class="bk-label">' + label + '</h2>' +
@@ -1615,11 +1663,11 @@
           '<p class="page-sub">Surahs, names and duas you marked with a star — jump back to them from one place.</p>' +
         '</div>' +
         '<div class="fav-grid">' +
-          '<div class="fav-col"><div class="fav-col-head"><span class="fav-col-ic">' + IC.book + '</span><h2 class="fav-col-title">Surahs</h2><span class="chip">' + surahs.length + '</span></div>' +
+          '<div class="fav-col reveal"><div class="fav-col-head"><span class="fav-col-ic">' + IC.book + '</span><h2 class="fav-col-title">Surahs</h2><span class="chip">' + surahs.length + '</span></div>' +
             (surahs.length ? '<div class="fav-items">' + surahItems + '</div>' : '<div class="fav-col-empty">No surahs favourited yet.</div>') + '</div>' +
-          '<div class="fav-col"><div class="fav-col-head"><span class="fav-col-ic">' + IC.names + '</span><h2 class="fav-col-title">Names</h2><span class="chip">' + names.length + '</span></div>' +
+          '<div class="fav-col reveal"><div class="fav-col-head"><span class="fav-col-ic">' + IC.names + '</span><h2 class="fav-col-title">Names</h2><span class="chip">' + names.length + '</span></div>' +
             (names.length ? '<div class="fav-items">' + nameItems + '</div>' : '<div class="fav-col-empty">No names favourited yet.</div>') + '</div>' +
-          '<div class="fav-col"><div class="fav-col-head"><span class="fav-col-ic">' + IC.heart + '</span><h2 class="fav-col-title">Duas</h2><span class="chip">' + duas.length + '</span></div>' +
+          '<div class="fav-col reveal"><div class="fav-col-head"><span class="fav-col-ic">' + IC.heart + '</span><h2 class="fav-col-title">Duas</h2><span class="chip">' + duas.length + '</span></div>' +
             (duas.length ? '<div class="fav-items">' + duaItems + '</div>' : '<div class="fav-col-empty">No duas favourited yet.</div>') + '</div>' +
         '</div>' +
       '</div>';
