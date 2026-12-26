@@ -87,6 +87,12 @@
     lock: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
     plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     eye: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h10a1 1 0 0 1 1 1V20.4l-6-4.4-6 4.4V4.8a1 1 0 0 1 1-1z"/></svg>',
+    favStar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.2 6.6 20.1l1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+    dots: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.2 9.8a1.6 1.6 0 0 0 0-2.3l-1.4-1.4a1.6 1.6 0 0 0-2.3 0L4 15.8z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5h15M9 6.5V4.7a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1.8M6 6.5l1 13a1 1 0 0 0 1 .9h8a1 1 0 0 0 1-.9l1-13"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3.5v4M16 3.5v4"/></svg>',
     eyeOff: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 4l16 16"/></svg>'
   };
 
@@ -100,6 +106,8 @@
     duaSource: 'local',
     settings: Object.assign({ arSize: 2, showTl: true, showEn: true }, store.get('alm_settings', {})),
     last: store.get('alm_last', null),
+    bookmarks: store.get('alm_bookmarks', []),
+    favs: store.get('alm_favs', { surahs: [], names: [], duas: [] }),
     ui: { namesQ: '', surahQ: '', surahFilter: 'all', duasQ: '', duasCat: 'ALL', adminQ: '', adminCat: 'ALL', adminTab: 'duas' },
     ayahIndex: null
   };
@@ -166,7 +174,8 @@
   }
 
   /* ------------------------------------------------------------------
-     Duas — stored on this device (works everywhere, including previews)
+     Duas — stored locally on this device, with an OPTIONAL Supabase
+     backend (set in js/config.js) so duas sync across your devices.
      ------------------------------------------------------------------ */
   function makeId() {
     try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
@@ -174,11 +183,111 @@
   }
   function localDuas() { return store.get('alm_duas', []); }
   function setLocalDuas(list) { store.set('alm_duas', list); state.duas = list; }
+  function cacheDuas(list) { store.set('alm_duas', list || []); state.duas = list || []; }
+  function loadBookmarks() { state.bookmarks = store.get('alm_bookmarks', []); }
+  function saveBookmarks() { store.set('alm_bookmarks', state.bookmarks); }
+  function loadFavs() { state.favs = store.get('alm_favs', { surahs: [], names: [], duas: [] }); }
+  function saveFavs() { store.set('alm_favs', state.favs); }
+  function isFav(kind, id) { var k = kind === 'surah' ? 'surahs' : kind === 'name' ? 'names' : 'duas'; return (state.favs[k] || []).indexOf(id) !== -1; }
+  function toggleFav(kind, id) {
+    var k = kind === 'surah' ? 'surahs' : kind === 'name' ? 'names' : 'duas';
+    var arr = (state.favs[k] || []).slice();
+    var i = arr.indexOf(id);
+    if (i < 0) arr.push(id); else arr.splice(i, 1);
+    state.favs[k] = arr; saveFavs();
+    return i < 0;
+  }
+  function addBookmark(type, obj) {
+    var bm = { id: makeId(), type: type, created_at: new Date().toISOString(), label: '' };
+    if (type === 'surah') { bm.s = obj.s; bm.a = obj.a; }
+    else if (type === 'juz') { bm.j = obj.j; }
+    bm.label = obj.label || '';
+    state.bookmarks.unshift(bm); saveBookmarks();
+    return bm;
+  }
+  function removeBookmark(id) { state.bookmarks = state.bookmarks.filter(function (b) { return b.id !== id; }); saveBookmarks(); }
+  function renameBookmark(id, label) { var b = null; state.bookmarks.forEach(function (x) { if (x.id === id) b = x; }); if (b) { b.label = String(label || '').trim() || b.label; saveBookmarks(); } return b; }
+  function backendConfig() {
+    var cfg = window.ALM_CONFIG;
+    if (!cfg) return null;
+    var url = String(cfg.supabaseUrl || '').trim().replace(/\/+$/, '');
+    var key = String(cfg.supabaseAnonKey || '').trim();
+    if (!url || !key) return null;
+    if (!/^https:\/\/.+\.supabase\.co$/i.test(url)) return null;
+    return { url: url, key: key };
+  }
+  function backendConfigured() { return !!backendConfig(); }
+  function backendHeaders(cfg, extra) {
+    var h = { 'apikey': cfg.key, 'Authorization': 'Bearer ' + cfg.key, 'Content-Type': 'application/json' };
+    for (var k in (extra || {})) h[k] = extra[k];
+    return h;
+  }
+  function apiRequest(cfg, path, opts) {
+    opts = opts || {};
+    return fetch(cfg.url + '/rest/v1/' + path, {
+      method: opts.method || 'GET',
+      headers: backendHeaders(cfg, opts.headers || {}),
+      body: opts.body !== undefined ? opts.body : undefined
+    }).then(function (res) {
+      if (!res.ok) {
+        return res.text().then(function (t) {
+          var msg = '';
+          try { var j = JSON.parse(t); msg = j.message || j.error || j.error_description || t; } catch (e) { msg = t; }
+          throw new Error(String(msg || '').trim() || ('Dua request failed (' + res.status + ')'));
+        });
+      }
+      if (res.status === 204) return null;
+      var ct = res.headers.get('content-type') || '';
+      if (ct.indexOf('json') === -1) return null;
+      return res.json();
+    });
+  }
+  function backendListDuas(cfg) {
+    return apiRequest(cfg, 'duas?select=*&order=created_at.desc').then(function (rows) { return Array.isArray(rows) ? rows : []; });
+  }
+  function backendInsertDua(cfg, row) {
+    return apiRequest(cfg, 'duas', { method: 'POST', body: JSON.stringify(row), headers: { 'Prefer': 'return=representation' } }).then(function (rows) {
+      return Array.isArray(rows) ? rows[0] : rows;
+    });
+  }
+  function backendUpdateDua(cfg, id, patch) {
+    return apiRequest(cfg, 'duas?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(patch), headers: { 'Prefer': 'return=representation' } }).then(function (rows) {
+      return Array.isArray(rows) ? rows[0] : rows;
+    });
+  }
+  function backendDeleteDua(cfg, id) {
+    return apiRequest(cfg, 'duas?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+  function refreshFromBackend(cfg) {
+    return backendListDuas(cfg).then(function (list) {
+      cacheDuas(list);
+      state.duaSource = 'supabase';
+      return list;
+    });
+  }
 
   function loadDuas() {
-    state.duaSource = 'local';
-    state.duas = localDuas();
-    return Promise.resolve();
+    var cfg = backendConfig();
+    if (!cfg) {
+      state.duaSource = 'local';
+      state.duas = localDuas();
+      return Promise.resolve(state.duas);
+    }
+    state.duaSource = 'supabase';
+    return backendListDuas(cfg).then(function (list) {
+      cacheDuas(list);
+      return state.duas;
+    }).catch(function () {
+      /* backend unreachable (offline, misconfigured) — fall back to local cache */
+      state.duaSource = 'supabase-offline';
+      state.duas = localDuas();
+      return state.duas;
+    });
+  }
+  function currentDuaSourceLabel() {
+    if (state.duaSource === 'supabase') return 'Supabase (shared — syncs across your devices)';
+    if (state.duaSource === 'supabase-offline') return 'Supabase — offline, showing cached duas';
+    return 'this device only';
   }
 
   function youtubeId(url) {
@@ -205,21 +314,42 @@
   }
   function saveDua(payload, id) {
     var row = validateDua(payload);
-    var list = localDuas(), now = new Date().toISOString();
-    if (id) {
-      var idx = -1;
-      for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
-      if (idx === -1) throw new Error('That dua no longer exists.');
-      list[idx] = Object.assign({}, list[idx], row, { updated_at: now });
-    } else {
-      list.unshift(Object.assign({ id: makeId(), created_at: now, updated_at: now }, row));
+    var now = new Date().toISOString();
+    var cfg = backendConfig();
+    if (!cfg) {
+      /* local-only path (no backend configured) */
+      var list = localDuas();
+      if (id) {
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
+        if (idx === -1) return Promise.reject(new Error('That dua no longer exists.'));
+        list[idx] = Object.assign({}, list[idx], row, { updated_at: now });
+      } else {
+        list.unshift(Object.assign({ id: makeId(), created_at: now, updated_at: now }, row));
+      }
+      setLocalDuas(list);
+      return Promise.resolve(list);
     }
-    setLocalDuas(list);
-    return Promise.resolve();
+    /* Supabase-backed path */
+    if (id) {
+      return backendUpdateDua(cfg, id, Object.assign({ updated_at: now }, row))
+        .then(function () { return refreshFromBackend(cfg); })
+        .catch(function (err) { throw new Error((err && err.message) || 'Could not update the dua.'); });
+    } else {
+      return backendInsertDua(cfg, Object.assign({ created_at: now, updated_at: now }, row))
+        .then(function () { return refreshFromBackend(cfg); })
+        .catch(function (err) { throw new Error((err && err.message) || 'Could not save the dua.'); });
+    }
   }
   function removeDua(id) {
-    setLocalDuas(localDuas().filter(function (d) { return d.id !== id; }));
-    return Promise.resolve();
+    var cfg = backendConfig();
+    if (!cfg) {
+      setLocalDuas(localDuas().filter(function (d) { return d.id !== id; }));
+      return Promise.resolve();
+    }
+    return backendDeleteDua(cfg, id)
+      .then(function () { return refreshFromBackend(cfg); })
+      .catch(function (err) { throw new Error((err && err.message) || 'Could not delete the dua.'); });
   }
 
   /* ------------------------------------------------------------------
@@ -310,7 +440,7 @@
     var path = (q < 0 ? href : href.slice(0, q)).replace(/^\//, '').replace(/\.html$/i, '');
     var query = q < 0 ? '' : href.slice(q);                  // '?...' or ''
     var file = path.split('/')[0].toLowerCase();
-    var map = { 'index': '/', 'home': '/', '': '/', 'names': '/names', 'quran': '/quran', 'juz': '/juz', 'surah': '/surah', 'duas': '/duas', 'admin': '/admin' };
+    var map = { 'index': '/', 'home': '/', '': '/', 'names': '/names', 'quran': '/quran', 'juz': '/juz', 'surah': '/surah', 'duas': '/duas', 'admin': '/admin', 'bookmarks': '/bookmarks', 'favorites': '/favorites', 'favourites': '/favorites' };
     var route = map.hasOwnProperty(file) ? map[file] : '/';
     return (route === '/') ? '#/' + (query || '') : '#' + route + (query || '');
   }
@@ -348,6 +478,8 @@
       }
       else if (page === 'duas') renderDuas();
       else if (page === 'admin') renderAdmin();
+      else if (page === 'bookmarks') renderBookmarks();
+      else if (page === 'favorites' || page === 'favourites') renderFavourites();
       else renderHome();
     } catch (err) {
       view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Something went wrong</h2><p class="empty-sub">' + esc(err && err.message) + '</p><a class="btn btn-primary" href="index.html">Back to home</a></div></div>';
@@ -361,6 +493,10 @@
   });
   document.addEventListener('click', function (e) {
     var t = e.target; if (!t || !t.closest) return;
+    var df = t.closest('[data-fav-dua]');
+    if (df) { e.preventDefault(); toggleFav('dua', df.getAttribute('data-fav-dua')); df.classList.toggle('is-on', isFav('dua', df.getAttribute('data-fav-dua'))); df.setAttribute('aria-pressed', String(isFav('dua', df.getAttribute('data-fav-dua')))); return; }
+    var nf = t.closest('[data-fav-name]');
+    if (nf) { e.preventDefault(); toggleFav('name', parseInt(nf.getAttribute('data-fav-name'), 10)); refreshNameCardFav(nf); return; }
     var nc = t.closest('.name-card[data-name]');
     if (nc) { openNameModal(parseInt(nc.getAttribute('data-name'), 10)); return; }
     var on = t.closest('[data-open-name]');
@@ -534,6 +670,18 @@
       '<div class="container home-body">' +
         continueHtml +
         '<div class="coll-grid">' +
+          '<a class="coll card" href="favorites.html">' +
+            '<span class="coll-ic">' + IC.favStar + '</span>' +
+            '<h2 class="coll-title">Favourites</h2>' +
+            '<p class="coll-desc">Surahs, names and duas you marked as favourites.</p>' +
+            '<span class="coll-meta">View ' + IC.arrowR + '</span>' +
+          '</a>' +
+          '<a class="coll card" href="bookmarks.html">' +
+            '<span class="coll-ic">' + IC.bookmark + '</span>' +
+            '<h2 class="coll-title">Bookmarks</h2>' +
+            '<p class="coll-desc">Reading positions you saved — continue where you left off.</p>' +
+            '<span class="coll-meta">Open ' + IC.arrowR + '</span>' +
+          '</a>' +
           '<a class="coll card" href="names.html">' +
             '<span class="coll-ic">' + IC.names + '</span>' +
             '<h2 class="coll-title">99 Names of Allah</h2>' +
@@ -654,9 +802,26 @@
         '<p class="name-note">Listed in the order narrated in Jami‘ at-Tirmidhi. Meanings are simplified for easy reading.</p>' +
       '</div>';
     fillNamesGrid();
+    var grid = $('#namesGrid');
+    grid.addEventListener('keydown', function (e) {
+      if (e.target.classList && e.target.classList.contains('name-card') && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault(); openNameModal(parseInt(e.target.getAttribute('data-name'), 10));
+      }
+    });
     var input = $('#nameSearch');
     input.addEventListener('input', debounce(function () { state.ui.namesQ = input.value; fillNamesGrid(); }, 120));
   }
+  function refreshNameCardFav(btn) {
+    var card = btn && btn.closest ? btn.closest('.name-card[data-name]') : null;
+    if (!card) return;
+    var n = parseInt(card.getAttribute('data-name'), 10);
+    var star = card.querySelector('[data-fav-name]');
+    if (!star) return;
+    var on = isFav('name', n);
+    star.classList.toggle('is-on', on);
+    star.setAttribute('aria-pressed', String(on));
+  }
+
   function fillNamesGrid() {
     var list = searchNames(state.ui.namesQ);
     var grid = $('#namesGrid'), count = $('#namesCount'), eyebrow = $('#namesEyebrow');
@@ -668,13 +833,17 @@
       return;
     }
     grid.innerHTML = list.map(function (nm) {
-      return '<button type="button" class="name-card" data-name="' + nm.n + '" aria-label="' + nm.n + '. ' + esc(nm.tr) + ' — ' + esc(nm.en) + '">' +
+      var on = isFav('name', nm.n);
+      return '<div class="name-card" data-name="' + nm.n + '" role="button" tabindex="0" aria-label="' + nm.n + '. ' + esc(nm.tr) + ' — ' + esc(nm.en) + '">' +
+        '<button type="button" class="name-fav' + (on ? ' is-on' : '') + '" data-fav-name="' + nm.n + '" aria-label="Favourite ' + esc(nm.tr) + '" aria-pressed="' + on + '">' + IC.favStar + '</button>' +
         '<span class="name-num">' + nm.n + '</span>' +
         '<span class="name-ar" lang="ar" dir="rtl">' + esc(nm.ar) + '</span>' +
         '<span class="name-tr">' + esc(nm.tr) + '</span>' +
         '<span class="name-en">' + esc(nm.en) + '</span>' +
-      '</button>';
+      '</div>';
     }).join('');
+    // keyboard: Enter/Space opens the card
+
   }
   function openNameModal(n, isNested) {
     var nm = state.names[n - 1]; if (!nm) return;
@@ -922,13 +1091,19 @@
     var prevJ = j > 1 ? j - 1 : 0, nextJ = j < 30 ? j + 1 : 0;
     var sizeIdx = Math.max(0, Math.min(AR_SIZES.length - 1, state.settings.arSize));
     var showTl = state.settings.showTl, showEn = state.settings.showEn;
-    var items = [], body = '', total = 0;
+    var fullMode = appParams().get('view') !== 'verses';   /* full juz’ by default */
+    var items = [], body = '', fullBody = '', total = 0;
     segs.forEach(function (sg) {
       var su = sg.su;
+      /* verse-by-verse body */
       body += '<section class="juz-surah">' +
         '<header class="juz-su-head"><span class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span>' +
         '<h2 class="juz-su-title">' + esc(su.en) + ' <span class="juz-su-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</span></h2></header>';
       if (sg.from === 1 && su.n !== 1 && su.n !== 9) body += '<div class="basmala" lang="ar" dir="rtl">' + BASMALA + '</div>';
+      /* full-mode text */
+      fullBody += '<div class="fs-surah-head"><span class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span>' +
+        '<span class="fs-surah-en">' + esc(su.en) + ' <span lang="ar" dir="rtl">' + esc(su.ar) + '</span></span></div>';
+      if (sg.from === 1 && su.n !== 1 && su.n !== 9) fullBody += '<div class="fs-basmala" lang="ar" dir="rtl">' + BASMALA + '</div>';
       for (var a = sg.from; a <= sg.to; a++) {
         var idx = a - 1, k = items.length;
         var url = audioUrl(su.n, a);
@@ -939,14 +1114,18 @@
           '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
           '<button type="button" class="ayah-play" data-play="' + k + '" data-audio="' + url + '" aria-label="Listen to ayah ' + su.n + ':' + a + '">Listen</button>' +
         '</article>';
+        fullBody += '<span class="fs-ay jz-ay" data-fs="' + k + '">' + esc(su.a[idx]) + '<span class="fs-num">' + a + '</span></span> ';
         total++;
       }
       body += '</section>';
     });
     view.innerHTML =
-      '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + '" id="readerRoot" style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' +
+      '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + (fullMode ? ' is-full' : '') + '" id="readerRoot" style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' +
         '<div class="reader-top">' +
           '<a class="btn btn-ghost btn-sm" href="quran.html?view=juz">' + IC.arrowL + ' All juz’</a>' +
+          '<div class="reader-side">' +
+            '<button type="button" class="icon-btn" id="jzBkBtn" aria-label="Bookmark this juz’">' + IC.bookmark + '</button>' +
+          '</div>' +
           '<div class="reader-pager">' +
             (prevJ ? '<a class="btn btn-outline btn-sm" href="juz.html?j=' + prevJ + '">' + IC.arrowL + ' Juz’ ' + prevJ + '</a>' : '') +
             '<span class="reader-pos">' + j + ' / 30</span>' +
@@ -957,20 +1136,50 @@
           '<p class="eyebrow">Juz’ ' + j + ' of 30 · ' + total + ' ayat</p>' +
           '<p class="surah-head-en"><strong>' + esc(f.su.en) + ' ' + f.su.n + ':' + f.from + '</strong> — <strong>' + esc(l.su.en) + ' ' + l.su.n + ':' + l.to + '</strong></p>' +
         '</header>' +
-        '<div class="card juz-tools">' +
-          '<div class="fs-actions"><button type="button" class="btn btn-primary btn-sm" id="jzPlay">Play whole juz’</button>' +
-          '<button type="button" class="btn btn-outline btn-sm" id="jzStop" disabled>Stop</button></div>' +
-          '<p class="fs-now" id="jzNow" aria-live="polite"></p>' +
+        '<div class="card reader-tools" role="toolbar" aria-label="Reading options">' +
+          '<div class="tool-group">' +
+            '<div class="seg" role="group" aria-label="Reading layout">' +
+              '<button type="button" data-rv="verses"' + (fullMode ? '' : ' class="is-on"') + '>Verse by verse</button>' +
+              '<button type="button" data-rv="full"' + (fullMode ? ' class="is-on"' : '') + '>Full juz’</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="tool-group">' +
+            '<button type="button" class="btn btn-primary btn-sm" id="jzPlay">Play whole juz’</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" id="jzStop" disabled>Stop</button>' +
+          '</div>' +
         '</div>' +
+        '<p class="fs-now" id="jzNow" aria-live="polite"></p>' +
+        '<section class="card fullsurah" aria-labelledby="jzTitle">' +
+          '<div class="fs-surah-head-all"><p class="eyebrow">Juz’ ' + j + ' · whole text</p></div>' +
+          '<div class="fs-text" id="jzText" lang="ar" dir="rtl">' + fullBody + '</div>' +
+        '</section>' +
         '<div id="juzBody">' + body + '</div>' +
       '</div>';
+    var root = $('#readerRoot');
+    $$('[data-rv]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var full = b.getAttribute('data-rv') === 'full';
+        root.classList.toggle('is-full', full);
+        $$('[data-rv]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        try { history.replaceState(null, '', '#/juz?j=' + j + (full ? '' : '&view=verses')); } catch (err) {}
+      });
+    });
+    var bkBtn = $('#jzBkBtn');
+    if (bkBtn) bkBtn.addEventListener('click', function () {
+      addBookmark('juz', { j: j, label: "Juz' " + j });
+      toast("Juz' " + j + ' bookmarked.');
+    });
     bindPlaylistControls({
       key: 'juz-' + j, items: items, playBtn: $('#jzPlay'), stopBtn: $('#jzStop'), nowEl: $('#jzNow'),
       startLabel: 'Play whole juz’', root: $('#juzBody'),
-      el: function (i) { return document.getElementById('jy-' + i); },
+      el: function (i) {
+        var verseEl = document.getElementById('jy-' + i);
+        if (verseEl && !$('#readerRoot').classList.contains('is-full')) return verseEl;
+        return document.querySelector('.fs-ay[data-fs="' + i + '"]');
+      },
       label: function (i) { return 'Playing ' + items[i].name + ' · ' + (i + 1) + ' of ' + items.length; }
     });
-    $('#juzBody').addEventListener('click', function (e) {
+    $('#readerRoot').addEventListener('click', function (e) {
       var pb = e.target.closest ? e.target.closest('.ayah-play') : null;
       if (pb) toggleAyahAudio(pb);
     });
@@ -1004,7 +1213,10 @@
         '<p class="ayah-ar" lang="ar" dir="rtl">' + esc(ar) + '<span class="ayah-medal" title="Ayah ' + num + '">' + num + '</span></p>' +
         (su.tr[idx] ? '<p class="ayah-tl" lang="en">' + esc(su.tr[idx]) + '</p>' : '') +
         '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
-        '<button type="button" class="ayah-play" data-play="' + num + '" data-audio="' + AYAH_AUDIO_BASE + String(su.n).padStart(3, '0') + String(num).padStart(3, '0') + '.mp3" aria-label="Listen to ayah ' + num + '">Listen</button>' +
+        '<div class="ayah-acts">' +
+          '<button type="button" class="ayah-play" data-play="' + num + '" data-audio="' + AYAH_AUDIO_BASE + String(su.n).padStart(3, '0') + String(num).padStart(3, '0') + '.mp3" aria-label="Listen to ayah ' + num + '">Listen</button>' +
+          '<button type="button" class="ayah-dua" data-add-dua="' + num + '" title="Add this ayah as a dua" aria-label="Add ayah ' + num + ' as a dua">' + IC.heart + ' Add as dua</button>' +
+        '</div>' +
         (sajda ? '<span class="ayah-sajda">۩ Place of prostration</span>' : '') +
       '</article>';
     }).join('');
@@ -1018,6 +1230,10 @@
       '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + (fullMode ? ' is-full' : '') + '" id="readerRoot">' +
         '<div class="reader-top">' +
           '<a class="btn btn-ghost btn-sm" href="quran.html">' + IC.arrowL + ' All surahs</a>' +
+          '<div class="reader-side">' +
+            '<button type="button" class="icon-btn fav-btn' + (isFav('surah', n) ? ' is-on' : '') + '" id="surahFavBtn" aria-pressed="' + isFav('surah', n) + '" aria-label="Favourite this surah">' + IC.favStar + '</button>' +
+            '<button type="button" class="icon-btn" id="surahBkBtn" aria-label="Bookmark current position">' + IC.bookmark + '</button>' +
+          '</div>' +
           '<div class="reader-pager">' +
             (prev ? '<a class="btn btn-outline btn-sm" href="surah.html?s=' + prev.n + '" aria-label="Previous surah: ' + esc(prev.en) + '">' + IC.arrowL + ' ' + esc(prev.en) + '</a>' : '') +
             '<span class="reader-pos">' + n + ' / 114</span>' +
@@ -1106,26 +1322,46 @@
     });
     $('#ayahList').addEventListener('click', function (e) {
       var pb = e.target.closest ? e.target.closest('.ayah-play') : null;
-      if (pb) toggleAyahAudio(pb);
+      if (pb) { toggleAyahAudio(pb); return; }
+      var da = e.target.closest ? e.target.closest('[data-add-dua]') : null;
+      if (da) { e.preventDefault(); openAyahDuaForm(n, parseInt(da.getAttribute('data-add-dua'), 10)); return; }
     });
     $('#ayahJump').addEventListener('change', function () {
       var target = parseInt(this.value, 10);
       scrollToAyah(target, true);
     });
 
-    /* track the ayah being read */
+    /* favourite this surah */
+    var favBtn = $('#surahFavBtn');
+    if (favBtn) favBtn.addEventListener('click', function () {
+      var added = toggleFav('surah', n);
+      favBtn.classList.toggle('is-on', added);
+      favBtn.setAttribute('aria-pressed', String(added));
+      toast(added ? 'Surah ' + n + ' added to favourites.' : 'Surah ' + n + ' removed from favourites.');
+    });
+
+    /* bookmark current position */
+    var bkBtn = $('#surahBkBtn');
+    if (bkBtn) bkBtn.addEventListener('click', function () {
+      var a = (state.last && state.last.s === n) ? (state.last.a || 1) : 1;
+      addBookmark('surah', { s: n, a: a, label: 'Surah ' + su.n + ' · ' + esc(su.en) + ' — Ayah ' + a });
+      toast('Bookmark added — Surah ' + su.n + ' · Ayah ' + a + '.');
+    });
+
+    /* track the ayah being read (verse mode) */
     if (io) { try { io.disconnect(); } catch (e) {} io = null; }
     if ('IntersectionObserver' in window) {
       var savePos = debounce(function (num) { state.last = { s: n, a: num }; store.set('alm_last', state.last); }, 250);
       io = new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
           if (en.isIntersecting) {
-            var num = parseInt(en.target.getAttribute('data-ayah'), 10);
+            var num = parseInt(en.target.getAttribute('data-ayah') || en.target.getAttribute('data-fs'), 10);
             if (num) savePos(num);
           }
         });
       }, { rootMargin: '-18% 0px -72% 0px', threshold: 0 });
       $$('#ayahList .ayah').forEach(function (el) { io.observe(el); });
+      $$('#fsText .fs-ay').forEach(function (el) { io.observe(el); });
     }
 
     /* deep-link to a specific ayah */
@@ -1201,7 +1437,9 @@
     state.ui.duasCat = select.value;
   }
   function duaCardHtml(d) {
+    var on = isFav('dua', d.id);
     return '<article class="card dua">' +
+      '<button type="button" class="dua-fav' + (on ? ' is-on' : '') + '" data-fav-dua="' + esc(d.id) + '" aria-label="Favourite ' + esc(d.title) + '" aria-pressed="' + on + '">' + IC.favStar + '</button>' +
       '<div class="dua-top">' +
         '<h2 class="dua-title">' + esc(d.title) + '</h2>' +
         (d.category ? '<span class="chip">' + esc(d.category) + '</span>' : '') +
@@ -1240,6 +1478,161 @@
       return;
     }
     box.innerHTML = list.map(duaCardHtml).join('');
+  }
+
+  /* ------------------------------------------------------------------
+     BOOKMARKS — saved reading positions (surah / juz), user-editable
+     ------------------------------------------------------------------ */
+  function bookmarkCardHtml(b) {
+    var label = esc(b.label && b.label.trim() ? b.label.trim() : (b.type === 'surah' ? ('Surah ' + b.s + ' · Ayah ' + (b.a || 1)) : ("Juz' " + b.j)));
+    var sub = '', href = '';
+    if (b.type === 'surah' && state.quran && state.quran.surahs[b.s - 1]) {
+      var su = state.quran.surahs[b.s - 1];
+      sub = 'Surah ' + su.n + ' · ' + esc(su.en) + ' — Ayah ' + (b.a || 1);
+      href = 'surah.html?s=' + su.n + (b.a ? '&a=' + b.a : '');
+    } else if (b.type === 'surah') {
+      sub = 'Surah ' + b.s + ' · Ayah ' + (b.a || 1);
+      href = 'surah.html?s=' + b.s + (b.a ? '&a=' + b.a : '');
+    } else {
+      sub = "Juz' " + b.j;
+      href = 'juz.html?j=' + b.j;
+    }
+    var when = b.created_at ? '<span class="bk-when">' + esc(new Date(b.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) + '</span>' : '';
+    return '<div class="card bk-card" data-bk="' + esc(b.id) + '">' +
+      '<span class="bk-ic">' + IC.bookmark + '</span>' +
+      '<div class="bk-body">' +
+        '<h2 class="bk-label">' + label + '</h2>' +
+        '<p class="bk-sub">' + sub + ' ' + when + '</p>' +
+      '</div>' +
+      '<div class="bk-actions">' +
+        '<a class="btn btn-primary btn-sm" href="' + esc(href) + '">Continue ' + IC.arrowR + '</a>' +
+        '<button type="button" class="icon-btn bk-edit" data-edit-bk aria-label="Edit bookmark">' + IC.edit + '</button>' +
+        '<button type="button" class="icon-btn bk-del" data-del-bk aria-label="Delete bookmark">' + IC.trash + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+  function openBookmarkEditModal(b) {
+    var inner =
+      '<div class="modal-head"><div><p class="eyebrow">Edit</p><h2 class="modal-title">Rename bookmark</h2></div></div>' +
+      '<div class="modal-body"><div class="fgroup"><label class="flabel" for="bkLabel">Label</label>' +
+        '<input class="input" id="bkLabel" type="text" value="' + esc(b.label) + '" data-autofocus /></div></div>' +
+      '<div class="modal-foot">' +
+        '<button type="button" class="btn btn-ghost" data-close>Cancel</button>' +
+        '<button type="button" class="btn btn-primary" id="bkSave">Save</button>' +
+      '</div>';
+    openModal(modalShell(inner, '', 'Edit bookmark'));
+    $('#bkSave').addEventListener('click', function () {
+      renameBookmark(b.id, $('#bkLabel').value);
+      closeModal(false);
+      renderBookmarks();
+    });
+  }
+  function openBookmarkDeleteModal(b) {
+    var inner =
+      '<div class="modal-head"><div><p class="eyebrow">Delete</p><h2 class="modal-title">Remove bookmark?</h2></div></div>' +
+      '<div class="modal-body"><p class="muted" style="margin:0">“' + esc(b.label || ('Surah ' + b.s + ' · Ayah ' + (b.a || 1))) + '” will be removed.</p></div>' +
+      '<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close>Cancel</button>' +
+      '<button type="button" class="btn btn-danger" id="bkDel">Delete</button></div>';
+    openModal(modalShell(inner, 'modal-sm', 'Delete bookmark'));
+    $('#bkDel').addEventListener('click', function () {
+      removeBookmark(b.id); closeModal(false); renderBookmarks();
+      toast('Bookmark removed.');
+    });
+  }
+  function renderBookmarks() {
+    var list = state.bookmarks || [];
+    var newBtn = '<button type="button" class="btn btn-primary btn-sm" id="bkAdd">' + IC.plus + ' Add current position</button>';
+    view.innerHTML =
+      '<div class="container page">' +
+        '<div class="page-head">' +
+          '<p class="eyebrow">Bookmarks</p>' +
+          '<h1 class="page-title">Reading positions</h1>' +
+          '<p class="page-sub">' + list.length + (list.length === 1 ? ' bookmark' : ' bookmarks') + ' saved. Add new ones from inside the Qur’an reader — verse by verse, full mode or juz’.</p>' +
+        '</div>' +
+        '<div class="bk-toolbar">' + newBtn + '</div>' +
+        '<div id="bkList" class="bk-list">' +
+          (list.length ? list.map(bookmarkCardHtml).join('') :
+            '<div class="empty"><span class="empty-ic">' + IC.bookmark + '</span><h2 class="empty-title">No bookmarks yet</h2><p class="empty-sub">Open any surah or juz’ and tap “Bookmark” to save where you left off. You can also add the current position with the button above.</p></div>') +
+        '</div>' +
+      '</div>';
+    var add = $('#bkAdd');
+    if (add) add.addEventListener('click', function () {
+      var params = appParams();
+      var page = currentPageName();
+      if (page === 'juz') {
+        var j = parseInt(params.get('j'), 10);
+        if (!(j >= 1 && j <= 30)) { toast('Open a juz’ first to add it as a bookmark.', true); return; }
+        addBookmark('juz', { j: j, label: "Juz' " + j });
+        toast('Juz’ ' + j + ' bookmarked.');
+        renderBookmarks(); return;
+      }
+      if (state.last && state.last.s) {
+        var su = state.quran && state.quran.surahs[state.last.s - 1];
+        addBookmark('surah', { s: state.last.s, a: state.last.a || 1, label: su ? ('Surah ' + su.n + ' · ' + esc(su.en) + ' — Ayah ' + (state.last.a || 1)) : ('Surah ' + state.last.s + ' · Ayah ' + (state.last.a || 1)) });
+        toast('Bookmark added — ' + (su ? su.en : ('Surah ' + state.last.s)) + ', Ayah ' + (state.last.a || 1) + '.');
+        renderBookmarks(); return;
+      }
+      toast('Open a surah or juz’ first to add a bookmark.', true);
+    });
+    var listEl = $('#bkList');
+    if (listEl) listEl.addEventListener('click', function (e) {
+      var card = e.target.closest ? e.target.closest('.bk-card') : null;
+      if (!card) return;
+      var id = card.getAttribute('data-bk');
+      var b = null; (state.bookmarks || []).forEach(function (x) { if (x.id === id) b = x; });
+      if (!b) return;
+      if (e.target.closest('[data-edit-bk]')) { openBookmarkEditModal(b); return; }
+      if (e.target.closest('[data-del-bk]')) { openBookmarkDeleteModal(b); return; }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     FAVOURITES — surahs, names and duas the user marked as favourites
+     ------------------------------------------------------------------ */
+  function renderFavourites() {
+    var favS = (state.favs && state.favs.surahs) || [];
+    var favN = (state.favs && state.favs.names) || [];
+    var favD = (state.favs && state.favs.duas) || [];
+    var surahs = favS.map(function (n) { return state.quran && state.quran.surahs[n - 1]; }).filter(Boolean);
+    var names = favN.map(function (n) { return state.names[n - 1]; }).filter(Boolean);
+    var duas = favD.map(function (id) { var x = null; state.duas.forEach(function (d) { if (d.id === id) x = d; }); return x; }).filter(Boolean);
+
+    var surahItems = surahs.map(function (su) {
+      return '<div class="fav-item"><span class="fav-item-ic">' + IC.book + '</span><div class="fav-item-body"><a class="fav-item-title" href="surah.html?s=' + su.n + '">' + esc(su.en) + '</a><span class="fav-item-sub">Surah ' + su.n + ' · ' + esc(su.t) + '</span></div><button type="button" class="icon-btn fav-x" data-fav-toggle="surah" data-fav-id="' + su.n + '" aria-label="Remove favourite">' + IC.favStar + '</button></div>';
+    }).join('');
+    var nameItems = names.map(function (nm) {
+      return '<div class="fav-item"><span class="fav-item-ic nm" lang="ar" dir="rtl">' + esc(nm.ar) + '</span><div class="fav-item-body"><a class="fav-item-title" href="names.html">' + esc(nm.tr) + '</a><span class="fav-item-sub">' + esc(nm.en) + '</span></div><button type="button" class="icon-btn fav-x" data-fav-toggle="name" data-fav-id="' + nm.n + '" aria-label="Remove favourite">' + IC.favStar + '</button></div>';
+    }).join('');
+    var duaItems = duas.map(function (d) {
+      return '<div class="fav-item"><span class="fav-item-ic">' + IC.heart + '</span><div class="fav-item-body"><a class="fav-item-title" href="duas.html">' + esc(d.title) + '</a><span class="fav-item-sub">' + esc(d.category || d.reference) + '</span></div><button type="button" class="icon-btn fav-x" data-fav-toggle="dua" data-fav-id="' + esc(d.id) + '" aria-label="Remove favourite">' + IC.favStar + '</button></div>';
+    }).join('');
+
+    view.innerHTML =
+      '<div class="container page">' +
+        '<div class="page-head">' +
+          '<p class="eyebrow">Favourites</p>' +
+          '<h1 class="page-title">Your favourites</h1>' +
+          '<p class="page-sub">Surahs, names and duas you marked with a star — jump back to them from one place.</p>' +
+        '</div>' +
+        '<div class="fav-grid">' +
+          '<div class="fav-col"><div class="fav-col-head"><span class="fav-col-ic">' + IC.book + '</span><h2 class="fav-col-title">Surahs</h2><span class="chip">' + surahs.length + '</span></div>' +
+            (surahs.length ? '<div class="fav-items">' + surahItems + '</div>' : '<div class="fav-col-empty">No surahs favourited yet.</div>') + '</div>' +
+          '<div class="fav-col"><div class="fav-col-head"><span class="fav-col-ic">' + IC.names + '</span><h2 class="fav-col-title">Names</h2><span class="chip">' + names.length + '</span></div>' +
+            (names.length ? '<div class="fav-items">' + nameItems + '</div>' : '<div class="fav-col-empty">No names favourited yet.</div>') + '</div>' +
+          '<div class="fav-col"><div class="fav-col-head"><span class="fav-col-ic">' + IC.heart + '</span><h2 class="fav-col-title">Duas</h2><span class="chip">' + duas.length + '</span></div>' +
+            (duas.length ? '<div class="fav-items">' + duaItems + '</div>' : '<div class="fav-col-empty">No duas favourited yet.</div>') + '</div>' +
+        '</div>' +
+      '</div>';
+
+    $$('[data-fav-toggle]', view).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var kind = btn.getAttribute('data-fav-toggle');
+        var id = btn.getAttribute('data-fav-id');
+        id = (kind === 'surah' || kind === 'name') ? parseInt(id, 10) : id;
+        toggleFav(kind, id);
+        renderFavourites();
+      });
+    });
   }
 
   /* ------------------------------------------------------------------
@@ -1289,7 +1682,7 @@
           '<div>' +
             '<p class="eyebrow">Admin</p>' +
             '<h1 class="admin-title">Admin Panel</h1>' +
-            '<p class="admin-sub">Signed in as <strong>admin</strong> · duas are saved on this device</p>' +
+            '<p class="admin-sub">Signed in as <strong>admin</strong> · ' + esc(currentDuaSourceLabel()) + '</p>' +
           '</div>' +
           '<div class="row row-end">' +
             '<button type="button" class="btn btn-outline" id="adminSignOutBtn">Sign out</button>' +
@@ -1462,11 +1855,14 @@
   }
 
   /* ---------- add / edit ---------- */
-  function openDuaForm(dua) {
+  function openDuaForm(dua, payload) {
     if (!AdminAuth.current()) { renderAdmin(); return; }
     var editing = !!dua;
     editingDuaId = editing ? dua.id : null;
-    var v = function (k) { return esc(dua ? (dua[k] || '') : ''); };
+    var v = function (k) {
+      if (dua) return esc(dua[k] || '');
+      return esc(payload ? (payload[k] || '') : '');
+    };
     var inner =
       '<div class="form-modal" id="duaForm">' +
         '<div class="modal-head"><div><p class="eyebrow">' + (editing ? 'Edit' : 'New') + '</p><h2 class="modal-title">' + (editing ? 'Edit dua' : 'Add a dua') + '</h2></div></div>' +
@@ -1481,7 +1877,7 @@
           '<div class="fgroup"><label class="flabel" for="fEn">English translation <i>*</i></label><textarea class="input" id="fEn" rows="3" placeholder="My Lord, increase me in knowledge.">' + v('english_translation') + '</textarea></div>' +
           '<div class="fgroup"><label class="flabel" for="fRef">Reference or source <i>*</i></label><input class="input" id="fRef" type="text" value="' + v('reference') + '" placeholder="e.g. Surah Taha 20:114" /></div>' +
           '<div class="fgroup"><label class="flabel" for="fYt">YouTube video link <em>optional</em></label><input class="input" id="fYt" type="url" value="' + v('youtube') + '" placeholder="https://www.youtube.com/watch?v=..." /></div>' +
-          '<p class="hint">Saved on this device and shown in the Duas page straight away.</p>' +
+          '<p class="hint">' + (backendConfigured() ? 'Saved to Supabase and synced across your devices.' : 'Saved on this device and shown in the Duas page straight away.') + '</p>' +
         '</div>' +
         '<div class="modal-foot">' +
           '<button type="button" class="btn btn-ghost" data-close>Cancel</button>' +
@@ -1519,6 +1915,30 @@
     });
   }
 
+  /* ---------- ayah → dua (verse-by-verse reader) ---------- */
+  function openAyahDuaForm(surahNum, ayahNum) {
+    var su = state.quran && state.quran.surahs[surahNum - 1];
+    if (!su) { toast('Qur’an text not loaded.', true); return; }
+    if (!(ayahNum >= 1 && ayahNum <= su.c)) { toast('That ayah is out of range.', true); return; }
+    var ar = su.a[ayahNum - 1];
+    var en = su.e && su.e[ayahNum - 1];
+    var payload = {
+      title: 'Dua from Surah ' + su.en,
+      category: 'Surah ' + su.n,
+      arabic_text: ar,
+      transliteration: '',
+      english_translation: en || '',
+      reference: 'Surah ' + su.n + ':' + ayahNum,
+      youtube: ''
+    };
+    if (!AdminAuth.current()) {
+      toast('Sign in to Admin to add duas.', true);
+      go('admin.html');
+      return;
+    }
+    openDuaForm(null, payload);
+  }
+
   function openDeleteConfirm(dua) {
     if (!AdminAuth.current()) return;
     pendingDeleteDua = dua.id;
@@ -1552,11 +1972,40 @@
   }
 
   /* ---------- backup & restore (JSON files for moving duas to another device) ---------- */
+  function buildImportList(parsed) {
+    var incoming = Array.isArray(parsed) ? parsed : (parsed && parsed.duas);
+    if (!Array.isArray(incoming)) throw new Error('Not a duas backup file.');
+    var seen = {};
+    state.duas.forEach(function (d) { seen[norm(d.title) + '|' + norm(d.reference || '')] = 1; });
+    var valid = [], skipped = 0;
+    incoming.forEach(function (d) {
+      var title = String(d && d.title || '').trim();
+      var ar = String(d && d.arabic_text || '').trim();
+      var tl = String(d && d.transliteration || '').trim();
+      var en = String(d && d.english_translation || '').trim();
+      var ref = String(d && d.reference || '').trim();
+      if (!title || !ar || !tl || !en || !ref) { skipped++; return; }
+      var key = norm(title) + '|' + norm(ref);
+      if (seen[key]) { skipped++; return; }
+      seen[key] = 1;
+      valid.push({
+        title: title, category: String(d.category || '').trim() || null,
+        arabic_text: ar, transliteration: tl, english_translation: en, reference: ref,
+        youtube: String(d.youtube || '').trim() || null,
+        created_at: d.created_at || new Date().toISOString()
+      });
+    });
+    return { valid: valid, skipped: skipped };
+  }
+
   function renderBackupPane(pane) {
+    var configured = backendConfigured();
     pane.innerHTML =
       '<div class="card backup-card">' +
         '<h3>Backup &amp; restore</h3>' +
-        '<p>Duas are stored in this browser on this device. To move them to another device or browser, export a backup file here and import it there.</p>' +
+        '<p>' + (configured
+          ? 'Duas are saved to Supabase and sync across your devices. You can still export a backup file here, and import a file to add duas.'
+          : 'Duas are stored on this device in the browser. To move them to another device or browser, export a backup file here and import it there.') + '</p>' +
         '<div class="backup-row">' +
           '<button type="button" class="btn btn-outline" id="exportDuasBtn">Export duas file</button>' +
           '<button type="button" class="btn btn-outline" id="importDuasBtn">Import duas file</button>' +
@@ -1584,39 +2033,42 @@
       if (!f) return;
       var reader = new FileReader();
       reader.onload = function () {
+        var built;
         try {
           var parsed = JSON.parse(String(reader.result));
-          var incoming = Array.isArray(parsed) ? parsed : (parsed && parsed.duas);
-          if (!Array.isArray(incoming)) throw new Error('Not a duas backup file.');
-          var existing = localDuas(), seen = {};
-          existing.forEach(function (d) { seen[norm(d.title) + '|' + norm(d.reference || '')] = 1; });
-          var added = 0, skipped = 0;
-          incoming.forEach(function (d) {
-            var title = String(d && d.title || '').trim();
-            var ar = String(d && d.arabic_text || '').trim();
-            var tl = String(d && d.transliteration || '').trim();
-            var en = String(d && d.english_translation || '').trim();
-            var ref = String(d && d.reference || '').trim();
-            if (!title || !ar || !tl || !en || !ref) { skipped++; return; }
-            var key = norm(title) + '|' + norm(ref);
-            if (seen[key]) { skipped++; return; }
-            seen[key] = 1;
-            existing.push({
-              id: makeId(), title: title, category: String(d.category || '').trim() || null,
-              arabic_text: ar, transliteration: tl, english_translation: en, reference: ref,
-              created_at: d.created_at || new Date().toISOString(), updated_at: new Date().toISOString()
-            });
-            added++;
-          });
-          setLocalDuas(existing);
-          fileInput.value = '';
-          toast('Imported ' + added + ' dua' + (added === 1 ? '' : 's') + (skipped ? ' (' + skipped + ' skipped)' : '') + '.');
-          renderAdmin();
+          built = buildImportList(parsed);
         } catch (err) {
           fileInput.value = '';
           $('#backupMsg').textContent = 'Could not read that file — ' + ((err && err.message) || 'invalid backup.');
           toast('Import failed.', true);
+          return;
         }
+        var cfg = backendConfig();
+        var now = new Date().toISOString();
+        var added = 0;
+        var queue = Promise.resolve();
+        built.valid.forEach(function (row) {
+          queue = queue.then(function () {
+            if (!cfg) {
+              var local = localDuas(); local.push(Object.assign({ id: makeId(), created_at: now, updated_at: now }, row)); setLocalDuas(local);
+              added++; return Promise.resolve();
+            }
+            return backendInsertDua(cfg, Object.assign({ created_at: now, updated_at: now }, row)).then(function () { added++; return null; });
+          });
+        });
+        queue.then(function () {
+          fileInput.value = '';
+          var done = function () {
+            $('#backupMsg').textContent = 'Imported ' + added + (added === 1 ? ' dua' : ' duas') + (built.skipped ? ' (' + built.skipped + ' skipped)' : '') + '.';
+            toast('Imported ' + added + (added === 1 ? ' dua' : ' duas') + (built.skipped ? ' (' + built.skipped + ' skipped)' : '') + '.');
+            return loadDuas().then(function () { renderAdmin(); });
+          };
+          return done();
+        }).catch(function (err) {
+          fileInput.value = '';
+          $('#backupMsg').textContent = 'Import stopped after ' + added + ' dua' + (added === 1 ? '' : 's') + ' — ' + ((err && err.message) || 'unknown error.');
+          toast((err && err.message) || 'Import failed.', true);
+        });
       };
       reader.readAsText(f);
     });
@@ -1637,6 +2089,25 @@
     var btn = $('#installBtn');
     if (btn) btn.hidden = true;
   });
+  function initMoreMenu() {
+    var btn = $('#moreBtn'), menu = $('#moreMenu');
+    if (!btn || !menu) return;
+    function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    function open() { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); }
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (menu.hidden) open(); else close();
+    });
+    menu.addEventListener('click', function (e) { e.stopPropagation(); });
+    menu.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('.more-item')) close();
+    });
+    document.addEventListener('click', function (e) {
+      if (!menu.hidden && !(e.target.closest && e.target.closest('.more-wrap'))) close();
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !menu.hidden) close(); });
+  }
+
   function initAppChrome() {
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
       window.addEventListener('load', function () {
@@ -1659,6 +2130,34 @@
   }
 
   /* ------------------------------------------------------------------
+     Cross-device sync — light polling of the backend so changes made
+     on another device appear here without a manual reload.
+     ------------------------------------------------------------------ */
+  var syncTimer = null;
+  function startDuaSync() {
+    stopDuaSync();
+    if (!backendConfigured()) return;
+    var cfg = backendConfig();
+    function tick() {
+      if (document.hidden) return;
+      loadDuas().then(function () {
+        var page = currentPageName();
+        if (page === 'duas') renderDuas();
+        else if (page === 'home') renderHome();
+        else if (page === 'admin' && !modalOpen) renderAdmin();
+      }).catch(function () {});
+    }
+    syncTimer = setInterval(tick, 45000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) tick();
+    });
+    window.addEventListener('focus', function () { tick(); });
+  }
+  function stopDuaSync() {
+    if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  }
+
+  /* ------------------------------------------------------------------
      Boot
      ------------------------------------------------------------------ */
   function boot() {
@@ -1666,11 +2165,13 @@
     modalRoot = $('#modalRoot');
     initTheme();
     initAppChrome();
+    initMoreMenu();
     bindModalBasics();
     loadNames();
 
     Promise.all([loadQuran(), loadDuas()]).then(function () {
       renderPage();
+      startDuaSync();
     }).catch(function (err) {
       view.innerHTML = '<div class="container page"><div class="empty"><h2 class="empty-title">Could not start</h2><p class="empty-sub">' + esc(err && err.message) + '</p></div></div>';
     });
