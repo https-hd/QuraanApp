@@ -21,6 +21,21 @@ Qur’an, Juz’, Surah, Duas, Admin). It has been transformed into a single-pag
   no-JS redirect stubs, so old bookmarks still land on the app.
 
 
+## Asma ul Husna — 99 names audio (topic player + per-name players)
+
+The Names page has **one player at the top** (plays the full reading of all 99 names) and a
+**small play icon on each name card**. The audio is a **local file** at
+`assets/names/asma-ul-husna.mp3` — it plays in the website and the installed PWA alike.
+
+To enable offline audio:
+
+1. Place the recording at `assets/names/asma-ul-husna.mp3` (e.g. extracted from the YouTube
+   reading).
+2. Add the path to `PRECACHE` in `sw.js` (one line — see the comment there) and bump `VERSION`.
+
+**If that file is missing**, the topic player and per-name buttons remain tappable, but pressing play
+shows a "Audio is not available yet" toast — nothing breaks, the rest of the app works normally.
+
 ## Setting up the free backend (Supabase) — syncs duas across your devices
 
 By default the app saves duas **on each device only** (browser storage). To sync
