@@ -7,7 +7,7 @@
  *  - Same-origin assets: cache-first, then network (and cache the result).
  *  - Cross-origin (YouTube thumbnails, media): network-only, no caching.
  */
-const VERSION = 'al-maktabah-v7';
+const VERSION = 'al-maktabah-v8';
 const PRECACHE = [
   './',
   './index.html',
