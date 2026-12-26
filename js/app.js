@@ -821,7 +821,6 @@
   var NAMES_AUDIO_SRC = 'assets/names/asma-ul-husna.mp3';
   var namesAudio = null;
   var namesPlaying = false;
-  var namesActiveName = null;
 
   function paintNamesPlayUI() {
     var tgl = $('#namesBarPlay'), stopBtn = $('#namesBarStop'), lbl = $('#namesPlayerLabel');
@@ -831,27 +830,18 @@
       tgl.setAttribute('aria-pressed', String(namesPlaying));
     }
     if (stopBtn) stopBtn.disabled = !namesPlaying;
-    if (lbl) lbl.textContent = namesPlaying
-      ? (namesActiveName ? 'Now playing — Name ' + namesActiveName + ' · all 99 in sequence' : 'Now playing — all 99 names')
-      : 'Asma ul Husna — all 99 names';
-    $$('.name-play').forEach(function (b) {
-      var n = parseInt(b.getAttribute('data-name-play'), 10);
-      var active = namesPlaying && namesActiveName === n;
-      b.classList.toggle('is-on', active);
-      b.innerHTML = active ? IC.pause : IC.play;
-      b.setAttribute('aria-label', active ? 'Pause — name ' + n : 'Play — name ' + n);
-    });
+    if (lbl) lbl.textContent = namesPlaying ? 'Now playing — all 99 names' : 'Asma ul Husna — all 99 names';
   }
 
   function stopNamesAudio() {
     if (namesAudio) { try { namesAudio.pause(); } catch (e) {} try { namesAudio.currentTime = 0; } catch (e) {} }
     var oldAudio = namesAudio; namesAudio = null;
     oldAudio && (oldAudio.onended = null);
-    namesPlaying = false; namesActiveName = null;
+    namesPlaying = false;
     paintNamesPlayUI();
   }
 
-  function playNamesAudio(nameN) {
+  function playNamesAudio() {
     if (namesAudio && namesPlaying && !namesAudio.paused) {
       /* tap again = pause */
       namesAudio.pause();
@@ -861,18 +851,18 @@
     }
     stopNamesAudio();
     var a = new Audio(NAMES_AUDIO_SRC);
-    namesAudio = a; namesActiveName = nameN; namesPlaying = true;
+    namesAudio = a; namesPlaying = true;
     a.onended = function () {
-      namesPlaying = false; namesActiveName = null;
+      namesPlaying = false;
       if (namesAudio === a) namesAudio = null;
       paintNamesPlayUI();
     };
     a.onerror = function () {
-      if (namesAudio === a) { namesAudio = null; namesPlaying = false; namesActiveName = null; paintNamesPlayUI(); }
+      if (namesAudio === a) { namesAudio = null; namesPlaying = false; paintNamesPlayUI(); }
       toast('Audio is not available yet — add the Asma ul Husna recording to the site.', true);
     };
     a.play().catch(function () {
-      if (namesAudio === a) { namesAudio = null; namesPlaying = false; namesActiveName = null; paintNamesPlayUI(); }
+      if (namesAudio === a) { namesAudio = null; namesPlaying = false; paintNamesPlayUI(); }
       toast('Audio is not available yet — add the Asma ul Husna recording to the site.', true);
     });
     paintNamesPlayUI();
@@ -910,14 +900,10 @@
         e.preventDefault(); openNameModal(parseInt(e.target.getAttribute('data-name'), 10));
       }
     });
-    grid.addEventListener('click', function (e) {
-      var pb = e.target && e.target.closest ? e.target.closest('[data-name-play]') : null;
-      if (pb) { e.preventDefault(); e.stopPropagation(); playNamesAudio(parseInt(pb.getAttribute('data-name-play'), 10)); }
-    });
     var input = $('#nameSearch');
     input.addEventListener('input', debounce(function () { state.ui.namesQ = input.value; fillNamesGrid(); }, 120));
     var tPlay = $('#namesBarPlay'), tStop = $('#namesBarStop');
-    if (tPlay) tPlay.addEventListener('click', function () { playNamesAudio(null); });
+    if (tPlay) tPlay.addEventListener('click', function () { playNamesAudio(); });
     if (tStop) tStop.addEventListener('click', function () { stopNamesAudio(); });
     tPlay && (tPlay.innerHTML = IC.play);
     paintNamesPlayUI();
@@ -946,7 +932,6 @@
     grid.innerHTML = list.map(function (nm) {
       var on = isFav('name', nm.n);
       return '<div class="name-card reveal" data-name="' + nm.n + '" role="button" tabindex="0" aria-label="' + nm.n + '. ' + esc(nm.tr) + ' — ' + esc(nm.en) + '">' +
-        '<button type="button" class="name-play" data-name-play="' + nm.n + '" aria-label="Play name ' + nm.n + ' — ' + esc(nm.tr) + '" title="Play this name">' + IC.play + '</button>' +
         '<button type="button" class="name-fav' + (on ? ' is-on' : '') + '" data-fav-name="' + nm.n + '" aria-label="Favourite ' + esc(nm.tr) + '" aria-pressed="' + on + '">' + IC.favStar + '</button>' +
         '<span class="name-num">' + nm.n + '</span>' +
         '<span class="name-ar" lang="ar" dir="rtl">' + esc(nm.ar) + '</span>' +
