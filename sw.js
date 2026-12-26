@@ -7,7 +7,7 @@
  *  - Same-origin assets: cache-first, then network (and cache the result).
  *  - Cross-origin (YouTube thumbnails, media): network-only, no caching.
  */
-const VERSION = 'al-maktabah-v2';
+const VERSION = 'al-maktabah-v3';
 const PRECACHE = [
   './',
   './index.html',
@@ -59,6 +59,20 @@ self.addEventListener('fetch', (event) => {
 
   /* Same-origin assets: cache-first, then network (and cache). */
   if (url.origin === self.location.origin) {
+    /* config.js is edited by the user — always fetch fresh, fall back to cache. */
+    if (url.pathname.endsWith('/js/config.js')) {
+      event.respondWith(
+        fetch(req).then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(VERSION).then((c) => c.put(req, clone));
+          }
+          return res;
+        }).catch(() => caches.match(req))
+      );
+      return;
+    }
+
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;

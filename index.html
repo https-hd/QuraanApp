@@ -67,6 +67,17 @@
     </nav>
 
     <div class="hdr-actions">
+      <div class="more-wrap">
+        <button type="button" class="more-btn" id="moreBtn" aria-label="More options" aria-expanded="false" aria-haspopup="true" title="More">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="12" cy="19" r="1.1"/></svg>
+        </button>
+        <div class="more-menu" id="moreMenu" role="menu" hidden>
+          <a class="more-item" role="menuitem" href="favorites.html"><span class="more-item-ic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.2 6.6 20.1l1-6.1-4.4-4.3 6.1-.9z"/></svg></span><span>Favourites</span></a>
+          <a class="more-item" role="menuitem" href="bookmarks.html"><span class="more-item-ic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h10a1 1 0 0 1 1 1V20.4l-6-4.4-6 4.4V4.8a1 1 0 0 1 1-1z"/></svg></span><span>Bookmarks</span></a>
+          <div class="more-divider"></div>
+          <a class="more-item" role="menuitem" href="admin.html"><span class="more-item-ic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span><span>Admin</span></a>
+        </div>
+      </div>
       <button type="button" class="install-btn" id="installBtn" hidden aria-label="Install Al-Maktabah">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v10"/><path d="M8 9.5l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
         <span>Install</span>
@@ -95,6 +106,7 @@
 <div id="modalRoot"></div>
 <div id="toasts" class="toasts" aria-live="assertive" aria-atomic="true"></div>
 
+<script src="js/config.js"></script>
 <script src="js/data-names.js"></script>
 <script src="js/data-quran.js"></script>
 <script src="js/app.js"></script>
