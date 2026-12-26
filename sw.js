@@ -7,7 +7,7 @@
  *  - Same-origin assets: cache-first, then network (and cache the result).
  *  - Cross-origin (YouTube thumbnails, media): network-only, no caching.
  */
-const VERSION = 'al-maktabah-v10';
+const VERSION = 'al-maktabah-v11';
 /*
  * Offline audio — Asma ul Husna (99 Names) topic + per-name players
  * ----------------------------------------------------------------
