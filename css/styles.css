@@ -516,6 +516,15 @@ textarea.input.arabic{font-family:var(--font-ar);font-size:1.45rem;line-height:1
 .reader:not(.is-full) .fullsurah{display:none}
 .fullsurah{margin:0 0 22px;padding:22px 26px 26px}
 .fs-text{font-family:var(--font-ar);font-size:var(--ar-size,2rem);line-height:2.75;color:var(--ink);text-align:justify;margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.fs-page{display:none}
+.fs-page.is-now{display:block}
+.fs-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.fs-pg-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);font:inherit;font-size:.8rem;font-weight:700;padding:8px 14px;border-radius:999px;cursor:pointer;transition:color .16s,border-color .16s,transform .16s var(--ease-out-expo)}
+.fs-pg-btn svg{width:15px;height:15px}
+.fs-pg-btn:hover:not(:disabled){color:var(--gold-ink);border-color:var(--gold-line)}
+.fs-pg-btn:active:not(:disabled){transform:scale(.96)}
+.fs-pg-btn:disabled{opacity:.35;cursor:default}
+.fs-pg-label{font-family:var(--font-mono);font-size:.78rem;color:var(--ink-3);font-weight:600;white-space:nowrap}
 .fs-ay{border-radius:8px;padding:2px 3px;transition:background .25s}
 .fs-ay.is-now{background:var(--gold-soft);box-shadow:0 0 0 3px var(--gold-soft)}
 .fs-num{display:inline-block;font-family:var(--font-sans);font-size:.42em;font-weight:700;color:var(--gold-ink);border:1px solid var(--gold-line);border-radius:999px;padding:.15em .55em;margin:0 .35em;vertical-align:middle}
@@ -938,6 +947,7 @@ body{background-image:none}
 
 /* ---- long-press verse popover ---- */
 .fs-ay{cursor:pointer}
+@media (max-width:560px){.fs-pager{justify-content:center;flex-wrap:wrap}.fs-pg-btn{flex:1 1 44%;justify-content:center;padding:9px 12px}}
 @media (hover:none){.fs-ay{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
 .lp-popover{position:fixed;z-index:95;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 46px -14px rgba(9,22,21,.5),0 2px 8px rgba(9,22,21,.12);padding:8px;min-width:196px;max-width:290px;animation:lp-in .16s var(--ease-out-expo)}
 @keyframes lp-in{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}

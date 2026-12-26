@@ -1363,6 +1363,62 @@
     });
   }
 
+
+  /* -------- paged full reading: 15 verses per page -------- */
+  var FS_VERSES_PER_PAGE = 15;
+  function fsPartsHtml(parts) {
+    var pages = [], cur = '', v = 0;
+    parts.forEach(function (item) {
+      var isVerse = !!item.v;
+      if (v >= FS_VERSES_PER_PAGE && cur !== '') { pages.push(cur); cur = ''; v = 0; }
+      cur += item.h;
+      if (isVerse) v++;
+    });
+    if (cur !== '') pages.push(cur);
+    if (!pages.length) pages = [''];
+    return pages.map(function (html, i) {
+      return '<div class="fs-page' + (i === 0 ? ' is-now' : '') + '" data-fs-page="' + i + '" role="group" aria-label="Page ' + (i + 1) + '">' + html + '</div>';
+    }).join('');
+  }
+  function fsPagerHtml(id) {
+    return '<div class="fs-pager" id="' + id + '" role="group" aria-label="Reading pages">' +
+      '<button type="button" class="fs-pg-btn" data-fs-pg="-1" aria-label="Previous page">' + IC.arrowL + ' Prev</button>' +
+      '<span class="fs-pg-label" aria-live="polite"></span>' +
+      '<button type="button" class="fs-pg-btn" data-fs-pg="1" aria-label="Next page">Next ' + IC.arrowR + '</button></div>';
+  }
+  function initFsPages(textEl, pagerEl) {
+    if (!textEl || !pagerEl) return null;
+    var pages = textEl.querySelectorAll('.fs-page');
+    var total = pages.length, cur = 0;
+    function apply() {
+      pages.forEach(function (p, i) { p.classList.toggle('is-now', i === cur); });
+      var label = pagerEl.querySelector('.fs-pg-label');
+      if (label) label.textContent = total > 1 ? ((cur + 1) + ' / ' + total) : '';
+      var prevBtn = pagerEl.querySelector('[data-fs-pg="-1"]'), nextBtn = pagerEl.querySelector('[data-fs-pg="1"]');
+      if (prevBtn) prevBtn.disabled = cur <= 0;
+      if (nextBtn) nextBtn.disabled = cur >= total - 1;
+      pagerEl.style.display = total > 1 ? '' : 'none';
+    }
+    function go(i) {
+      var n = Math.max(0, Math.min(total - 1, i));
+      cur = n; apply();
+    }
+    function goToEl(el) {
+      var pg = el && el.closest ? el.closest('.fs-page') : null;
+      if (!pg) return;
+      var idx = -1;
+      for (var i = 0; i < pages.length; i++) if (pages[i] === pg) { idx = i; break; }
+      if (idx >= 0 && idx !== cur) go(idx);
+    }
+    pagerEl.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-fs-pg]') : null;
+      if (!b) return;
+      go(cur + parseInt(b.getAttribute('data-fs-pg'), 10));
+    });
+    apply();
+    return { go: go, goToEl: goToEl, get: function () { return cur; } };
+  }
+
   /* ------------------------------------------------------------------
      Juz’ (30 parts): where each juz starts, and its ayat per surah
      ------------------------------------------------------------------ */
@@ -1410,7 +1466,7 @@
     var sizeIdx = Math.max(0, Math.min(AR_SIZES.length - 1, state.settings.arSize));
     var showTl = state.settings.showTl, showEn = state.settings.showEn;
     var fullMode = appParams().get('view') !== 'verses';   /* full juz’ by default */
-    var items = [], body = '', fullBody = '', total = 0, fullVerseMeta = [];
+    var items = [], body = '', total = 0, fullVerseMeta = [], fullParts = [];
     segs.forEach(function (sg) {
       var su = sg.su;
       /* verse-by-verse body */
@@ -1418,10 +1474,10 @@
         '<header class="juz-su-head"><span class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span>' +
         '<h2 class="juz-su-title">' + esc(su.en) + ' <span class="juz-su-ar" lang="ar" dir="rtl">' + esc(su.ar) + '</span></h2></header>';
       if (sg.from === 1 && su.n !== 1 && su.n !== 9) body += '<div class="basmala" lang="ar" dir="rtl">' + BASMALA + '</div>';
-      /* full-mode text */
-      fullBody += '<div class="fs-surah-head"><span class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span>' +
-        '<span class="fs-surah-en">' + esc(su.en) + ' <span lang="ar" dir="rtl">' + esc(su.ar) + '</span></span></div>';
-      if (sg.from === 1 && su.n !== 1 && su.n !== 9) fullBody += '<div class="fs-basmala" lang="ar" dir="rtl">' + BASMALA + '</div>';
+      /* full-mode text — every element becomes a page part */
+      fullParts.push({ v: false, h: '<div class="fs-surah-head"><span class="eyebrow">Surah ' + su.n + ' · ' + (su.r === 'M' ? 'Meccan' : 'Medinan') + '</span>' +
+        '<span class="fs-surah-en">' + esc(su.en) + ' <span lang="ar" dir="rtl">' + esc(su.ar) + '</span></span></div>' });
+      if (sg.from === 1 && su.n !== 1 && su.n !== 9) fullParts.push({ v: false, h: '<div class="fs-basmala" lang="ar" dir="rtl">' + BASMALA + '</div>' });
       for (var a = sg.from; a <= sg.to; a++) {
         var idx = a - 1, k = items.length;
         var url = audioUrl(su.n, a);
@@ -1432,12 +1488,14 @@
           '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
           '<button type="button" class="ayah-play" data-play="' + k + '" data-sn="' + su.n + '" data-a="' + a + '" aria-label="Listen to ayah ' + su.n + ':' + a + '">Listen</button>' +
         '</article>';
-        fullBody += '<span class="fs-ay jz-ay" data-fs="' + k + '">' + esc(su.a[idx]) + '<span class="fs-num">' + a + '</span></span> ';
+        fullParts.push({ v: true, h: '<span class="fs-ay jz-ay" data-fs="' + k + '">' + esc(su.a[idx]) + '<span class="fs-num">' + a + '</span></span> ' });
         fullVerseMeta.push({ n: su.n, a: a, ar: su.en, arc: su.ar });
         total++;
       }
       body += '</section>';
     });
+    var fullBody = fsPartsHtml(fullParts);
+    var jp = 0; /* juz page controller (assigned after render) */
     view.innerHTML =
       '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + (fullMode ? ' is-full' : '') + '" id="readerRoot" style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' +
         '<div class="reader-top">' +
@@ -1471,6 +1529,7 @@
         '</div>' +
         '<section class="card fullsurah" aria-label="Full juz — Juz’ ' + j + '">' +
           '<div class="fs-text" id="jzText" lang="ar" dir="rtl">' + fullBody + '</div>' +
+          fsPagerHtml('jzPager') +
         '</section>' +
         '<div id="juzBody">' + body + '</div>' +
       '</div>';
@@ -1485,6 +1544,9 @@
         try { stopPlaylist(); } catch (e) {}
       });
     });
+    /* paged full view (15 verses/page) */
+    jp = initFsPages($('#jzText'), $('#jzPager'));
+
     /* long-press a verse in full mode — listen / bookmark / dua */
     var jzText = $('#jzText');
     if (jzText) bindVerseLongPress(jzText, function (el) {
@@ -1514,7 +1576,9 @@
       el: function (i) {
         var verseEl = document.getElementById('jy-' + i);
         if (verseEl && !$('#readerRoot').classList.contains('is-full')) return verseEl;
-        return document.querySelector('.fs-ay[data-fs="' + i + '"]');
+        var se = document.querySelector('.fs-ay[data-fs="' + i + '"]');
+        if (se && jp) jp.goToEl(se);
+        return se;
       },
       label: function (i) { return 'Playing ' + items[i].name + ' · ' + (i + 1) + ' of ' + items.length; }
     });
@@ -1658,9 +1722,11 @@
     }).join('');
 
     var fsItems = su.a.map(function (ar, idx) { return { sn: n, an: idx + 1, name: 'Ayah ' + (idx + 1) }; });
-    var fullHtml = su.a.map(function (ar, idx) {
-      return '<span class="fs-ay" data-fs="' + (idx + 1) + '">' + esc(ar) + '<span class="fs-num">' + (idx + 1) + '</span></span> ';
-    }).join('');
+    var fsParts = su.a.map(function (ar, idx) {
+      return { v: true, h: '<span class="fs-ay" data-fs="' + (idx + 1) + '">' + esc(ar) + '<span class="fs-num">' + (idx + 1) + '</span></span> ' };
+    });
+    var fullHtml = fsPartsHtml(fsParts);
+    var fo = 0; /* fs page controller (assigned after render) */
     var fullMode = appParams().get('view') === 'full';
     view.innerHTML =
       '<div class="container reader' + (showTl ? '' : ' hide-tl') + (showEn ? '' : ' hide-en') + (fullMode ? ' is-full' : '') + '" id="readerRoot">' +
@@ -1718,6 +1784,7 @@
         '</div>' +
         '<section class="card fullsurah" aria-label="Full surah — Surah ' + su.n + '">' +
           '<div class="fs-text" id="fsText" lang="ar" dir="rtl">' + fullHtml + '</div>' +
+          fsPagerHtml('fsPager') +
         '</section>' +
         '<div class="ayah-list" id="ayahList"  style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' + ayahsHtml + '</div>' +
         '<nav class="reader-end" aria-label="Surah navigation">' +
@@ -1767,7 +1834,9 @@
       el: function (i) {
         var verseEl = document.getElementById('ayah-' + (i + 1));
         if (verseEl && !$('#readerRoot').classList.contains('is-full')) return verseEl;
-        return document.querySelector('#fsText .fs-ay[data-fs="' + (i + 1) + '"]');
+        var se = document.querySelector('#fsText .fs-ay[data-fs="' + (i + 1) + '"]');
+        if (se && fo) fo.goToEl(se);
+        return se;
       },
       label: function (i) { return 'Playing ayah ' + (i + 1) + ' of ' + fsItems.length; }
     });
@@ -1813,6 +1882,9 @@
       addBookmark('surah', { s: n, a: a, label: 'Surah ' + su.n + ' · ' + esc(su.en) + ' — Ayah ' + a });
       toast('Bookmark added — Surah ' + su.n + ' · Ayah ' + a + '.');
     });
+
+    /* paged full view (15 verses/page) */
+    fo = initFsPages($('#fsText'), $('#fsPager'));
 
     /* long-press a verse in full mode — listen / bookmark / dua */
     var fsText = $('#fsText');
