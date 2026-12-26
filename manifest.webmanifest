@@ -1,7 +1,7 @@
 {
   "name": "Al-Maktabah",
   "short_name": "Maktabah",
-  "description": "A calm library of the Holy Qur’an, the 99 Names of Allah, and duas — offline-ready.",
+  "description": "A calm library of the Holy Qur’an, Asma ul Husna (99 Names of Allah), and duas — offline-ready.",
   "id": "./index.html",
   "start_url": "./index.html",
   "scope": "./",

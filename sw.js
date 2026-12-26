@@ -7,9 +7,22 @@
  *  - Same-origin assets: cache-first, then network (and cache the result).
  *  - Cross-origin (YouTube thumbnails, media): network-only, no caching.
  */
-const VERSION = 'al-maktabah-v8';
+const VERSION = 'al-maktabah-v9';
+/*
+ * Offline audio — Asma ul Husna (99 Names) topic + per-name players
+ * ----------------------------------------------------------------
+ * The Names page plays the full 99-names reading from a local file:
+ *   assets/names/asma-ul-husna.mp3
+ *
+ * That path is in PRECACHE below; the install step caches entries
+ * individually and skips any that are missing, so the app keeps working
+ * offline even before the audio file is added. Once you drop the mp3 in,
+ * the next visit reinstalls the worker (VERSION changed) and the audio
+ * is cached for offline use.
+ */
 const PRECACHE = [
   './',
+  './assets/names/asma-ul-husna.mp3',
   './index.html',
   './manifest.webmanifest',
   './css/styles.css',
@@ -34,7 +47,9 @@ const PRECACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(VERSION)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) => Promise.allSettled(
+        PRECACHE.map((url) => cache.add(url).catch(() => null))
+      ))
       .then(() => self.skipWaiting())
   );
 });

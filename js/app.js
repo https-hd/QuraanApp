@@ -481,6 +481,7 @@
     $$('.tab').forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('data-tab') === tab); });
   }
   function renderPage() {
+    try { stopNamesAudio(); } catch (e) {}
     var params = appParams();
     var page = currentPageName();
     var routePage = (page === 'surah' || page === 'juz') ? 'quran' : page;
@@ -815,16 +816,84 @@
   }
 
   /* ------------------------------------------------------------------
+     Asma ul Husna (99 names) — audio
+     ------------------------------------------------------------------ */
+  var NAMES_AUDIO_SRC = 'assets/names/asma-ul-husna.mp3';
+  var namesAudio = null;
+  var namesPlaying = false;
+  var namesActiveName = null;
+
+  function paintNamesPlayUI() {
+    var tgl = $('#namesBarPlay'), stopBtn = $('#namesBarStop'), lbl = $('#namesPlayerLabel');
+    if (tgl) {
+      tgl.innerHTML = namesPlaying ? IC.pause : IC.play;
+      tgl.setAttribute('aria-label', namesPlaying ? 'Pause Asma ul Husna' : 'Play Asma ul Husna — all 99 names');
+      tgl.setAttribute('aria-pressed', String(namesPlaying));
+    }
+    if (stopBtn) stopBtn.disabled = !namesPlaying;
+    if (lbl) lbl.textContent = namesPlaying
+      ? (namesActiveName ? 'Now playing — Name ' + namesActiveName + ' · all 99 in sequence' : 'Now playing — all 99 names')
+      : 'Asma ul Husna — all 99 names';
+    $$('.name-play').forEach(function (b) {
+      var n = parseInt(b.getAttribute('data-name-play'), 10);
+      var active = namesPlaying && namesActiveName === n;
+      b.classList.toggle('is-on', active);
+      b.innerHTML = active ? IC.pause : IC.play;
+      b.setAttribute('aria-label', active ? 'Pause — name ' + n : 'Play — name ' + n);
+    });
+  }
+
+  function stopNamesAudio() {
+    if (namesAudio) { try { namesAudio.pause(); } catch (e) {} try { namesAudio.currentTime = 0; } catch (e) {} }
+    var oldAudio = namesAudio; namesAudio = null;
+    oldAudio && (oldAudio.onended = null);
+    namesPlaying = false; namesActiveName = null;
+    paintNamesPlayUI();
+  }
+
+  function playNamesAudio(nameN) {
+    if (namesAudio && namesPlaying && !namesAudio.paused) {
+      /* tap again = pause */
+      namesAudio.pause();
+      namesPlaying = false;
+      paintNamesPlayUI();
+      return;
+    }
+    stopNamesAudio();
+    var a = new Audio(NAMES_AUDIO_SRC);
+    namesAudio = a; namesActiveName = nameN; namesPlaying = true;
+    a.onended = function () {
+      namesPlaying = false; namesActiveName = null;
+      if (namesAudio === a) namesAudio = null;
+      paintNamesPlayUI();
+    };
+    a.onerror = function () {
+      if (namesAudio === a) { namesAudio = null; namesPlaying = false; namesActiveName = null; paintNamesPlayUI(); }
+      toast('Audio is not available yet — add the Asma ul Husna recording to the site.', true);
+    };
+    a.play().catch(function () {
+      if (namesAudio === a) { namesAudio = null; namesPlaying = false; namesActiveName = null; paintNamesPlayUI(); }
+      toast('Audio is not available yet — add the Asma ul Husna recording to the site.', true);
+    });
+    paintNamesPlayUI();
+  }
+
+  /* ------------------------------------------------------------------
      99 NAMES
      ------------------------------------------------------------------ */
   function renderNames() {
     view.innerHTML =
       '<div class="container page">' +
         '<div class="page-head">' +
-          '<p class="eyebrow" id="namesEyebrow">The ninety-nine</p>' +
-          '<h1 class="page-title">The 99 Names of Allah</h1>' +
+          '<p class="eyebrow" id="namesEyebrow">The 99 names of Allah</p>' +
+          '<h1 class="page-title">Asma ul Husna</h1>' +
           '<p class="page-ar" lang="ar" dir="rtl">أَسْمَاءُ اللَّهِ الْحُسْنَى</p>' +
-          '<p class="page-sub">The most beautiful names — with their meanings and a short reflection. Tap any name to read it larger.</p>' +
+          '<p class="page-sub">The most beautiful names — with their meanings and a short reflection. Tap any name to read it larger, or press play to hear the full reading of all 99 names.</p>' +
+        '</div>' +
+        '<div class="names-player" role="group" aria-label="Asma ul Husna — play the full reading of all 99 names">' +
+          '<button type="button" class="names-player-btn" id="namesBarPlay" aria-label="Play Asma ul Husna — all 99 names" aria-pressed="false"></button>' +
+          '<button type="button" class="names-player-stop" id="namesBarStop" aria-label="Stop the reading" disabled>' + IC.stop + '</button>' +
+          '<span class="names-player-label" id="namesPlayerLabel" aria-live="polite">Asma ul Husna — all 99 names</span>' +
         '</div>' +
         '<div class="toolbar">' +
           '<label class="field"><span class="field-ic">' + IC.search + '</span>' +
@@ -841,8 +910,17 @@
         e.preventDefault(); openNameModal(parseInt(e.target.getAttribute('data-name'), 10));
       }
     });
+    grid.addEventListener('click', function (e) {
+      var pb = e.target && e.target.closest ? e.target.closest('[data-name-play]') : null;
+      if (pb) { e.preventDefault(); e.stopPropagation(); playNamesAudio(parseInt(pb.getAttribute('data-name-play'), 10)); }
+    });
     var input = $('#nameSearch');
     input.addEventListener('input', debounce(function () { state.ui.namesQ = input.value; fillNamesGrid(); }, 120));
+    var tPlay = $('#namesBarPlay'), tStop = $('#namesBarStop');
+    if (tPlay) tPlay.addEventListener('click', function () { playNamesAudio(null); });
+    if (tStop) tStop.addEventListener('click', function () { stopNamesAudio(); });
+    tPlay && (tPlay.innerHTML = IC.play);
+    paintNamesPlayUI();
   }
   function refreshNameCardFav(btn) {
     var card = btn && btn.closest ? btn.closest('.name-card[data-name]') : null;
@@ -860,7 +938,7 @@
     var grid = $('#namesGrid'), count = $('#namesCount'), eyebrow = $('#namesEyebrow');
     if (!grid) return;
     count.textContent = state.ui.namesQ ? list.length + ' of 99 names' : '99 names';
-    if (eyebrow) eyebrow.textContent = list.length === 99 ? 'The ninety-nine' : list.length + ' of 99';
+    if (eyebrow) eyebrow.textContent = list.length === 99 ? 'The 99 names of Allah' : list.length + ' of 99 names';
     if (!list.length) {
       grid.innerHTML = '<div class="sr-group" style="grid-column:1/-1"><div class="sr-more">No name matches “' + esc(state.ui.namesQ) + '”. Try “merciful”, “king” or a number.</div></div>';
       return;
@@ -868,6 +946,7 @@
     grid.innerHTML = list.map(function (nm) {
       var on = isFav('name', nm.n);
       return '<div class="name-card reveal" data-name="' + nm.n + '" role="button" tabindex="0" aria-label="' + nm.n + '. ' + esc(nm.tr) + ' — ' + esc(nm.en) + '">' +
+        '<button type="button" class="name-play" data-name-play="' + nm.n + '" aria-label="Play name ' + nm.n + ' — ' + esc(nm.tr) + '" title="Play this name">' + IC.play + '</button>' +
         '<button type="button" class="name-fav' + (on ? ' is-on' : '') + '" data-fav-name="' + nm.n + '" aria-label="Favourite ' + esc(nm.tr) + '" aria-pressed="' + on + '">' + IC.favStar + '</button>' +
         '<span class="name-num">' + nm.n + '</span>' +
         '<span class="name-ar" lang="ar" dir="rtl">' + esc(nm.ar) + '</span>' +
@@ -875,8 +954,7 @@
         '<span class="name-en">' + esc(nm.en) + '</span>' +
       '</div>';
     }).join('');
-    // keyboard: Enter/Space opens the card
-
+    paintNamesPlayUI();
   }
   function openNameModal(n, isNested) {
     var nm = state.names[n - 1]; if (!nm) return;
@@ -1395,6 +1473,7 @@
           '<div class="tool-group player-grp" role="group" aria-label="Whole juz playback">' +
             '<button type="button" class="player-tgl" id="jzBarPlay" aria-label="Play whole juz’" aria-pressed="false"></button>' +
             '<button type="button" class="player-sto" id="jzBarStop" aria-label="Stop recitation" disabled>' + IC.stop + '</button>' +
+            '<span class="player-now" id="jzNow" aria-live="polite"></span>' +
           '</div>' +
           '<div class="tool-group">' +
             '<div class="seg" role="group" aria-label="Reading layout">' +
@@ -1407,11 +1486,6 @@
         '<section class="card fullsurah" aria-label="Full juz — Juz’ ' + j + '">' +
           '<div class="fs-text" id="jzText" lang="ar" dir="rtl">' + fullBody + '</div>' +
         '</section>' +
-        '<div class="player-bar" role="group" aria-label="Whole juz playback">' +
-          '<button type="button" class="player-bar-btn" id="jzPlay" aria-label="Play whole juz’" aria-pressed="false"></button>' +
-          '<button type="button" class="player-bar-stop" id="jzPlayStop" aria-label="Stop recitation" disabled>' + IC.stop + '</button>' +
-          '<p class="player-bar-label" id="jzNow" aria-live="polite"></p>' +
-        '</div>' +
         '<div id="juzBody">' + body + '</div>' +
       '</div>';
     var root = $('#readerRoot');
@@ -1449,7 +1523,7 @@
       toast("Juz' " + j + ' bookmarked.');
     });
     bindPlaylistControls({
-      key: 'juz-' + j, items: items, playBtns: [$('#jzPlay'), $('#jzBarPlay')], stopBtns: [$('#jzPlayStop'), $('#jzBarStop')], nowEl: $('#jzNow'),
+      key: 'juz-' + j, items: items, playBtns: [$('#jzBarPlay')], stopBtns: [$('#jzBarStop')], nowEl: $('#jzNow'),
       startLabel: 'Play whole juz’', root: $('#readerRoot'), iconMode: true,
       el: function (i) {
         var verseEl = document.getElementById('jy-' + i);
@@ -1491,6 +1565,7 @@
     }
   }
   var scrollEffectsInit = false;
+  var lastToolsScrollY = 0;
   function initScrollEffects() {
     var progressBar = document.querySelector('.scroll-progress');
     if (!progressBar) {
@@ -1506,12 +1581,58 @@
       var max = document.documentElement.scrollHeight - window.innerHeight;
       var pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
       if (progressBar) progressBar.style.width = pct + '%';
+      // minimise the Reading options bar while the user scrolls down through the reader
+      var tools = document.querySelector('.reader-tools');
+      var restoreBtn = ensureToolsRestore();
+      if (tools) {
+        var now = window.scrollY;
+        var delta = now - lastToolsScrollY;
+        var hasAudio = !!playlist || !!namesAudio;
+        var wasMin = tools.classList.contains('is-min');
+        if (delta > 6 && now > 100 && !hasAudio) tools.classList.add('is-min');
+        else if (delta < -4) tools.classList.remove('is-min');
+        var isMin = tools.classList.contains('is-min');
+        if (isMin !== wasMin) tools.style.maxHeight = isMin ? '0px' : (tools.scrollHeight || 160) + 'px';
+        if (!isMin) {
+          var nat = tools.scrollHeight || 0;
+          if (nat && Math.abs(parseInt(tools.style.maxHeight || '0', 10) - nat) > 2) tools.style.maxHeight = nat + 'px';
+        }
+        lastToolsScrollY = now;
+        if (restoreBtn) restoreBtn.classList.toggle('is-show', isMin);
+      } else if (restoreBtn) restoreBtn.classList.remove('is-show');
     }
     if (!scrollEffectsInit) {
       window.addEventListener('scroll', sync, { passive: true });
+      window.addEventListener('resize', sync, { passive: true });
       scrollEffectsInit = true;
     }
+    var tools2 = document.querySelector('.reader-tools');
+    if (tools2 && !tools2.classList.contains('is-min')) {
+      tools2.style.maxHeight = (tools2.scrollHeight || 160) + 'px';
+    }
+    if (tools2) tools2.classList.remove('is-min');
     sync();
+  }
+
+  /* Floating chip shown when the Reading options bar is minimised */
+  function ensureToolsRestore() {
+    var btn = document.getElementById('tools-restore');
+    if (btn) return btn;
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'tools-restore';
+    btn.className = 'tools-restore';
+    btn.innerHTML = IC.names + '<span>Reading options</span>';
+    btn.setAttribute('aria-label', 'Show the Reading options bar');
+    btn.addEventListener('click', function () {
+      var tools = document.querySelector('.reader-tools');
+      if (tools) {
+        tools.classList.remove('is-min');
+        tools.style.maxHeight = (tools.scrollHeight || 160) + 'px';
+      }
+    });
+    document.body.appendChild(btn);
+    return btn;
   }
 
   var BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
@@ -1579,6 +1700,7 @@
           '<div class="tool-group player-grp" role="group" aria-label="Whole surah playback">' +
             '<button type="button" class="player-tgl" id="fsBarPlay" aria-label="Play whole surah" aria-pressed="false"></button>' +
             '<button type="button" class="player-sto" id="fsBarStop" aria-label="Stop recitation" disabled>' + IC.stop + '</button>' +
+            '<span class="player-now" id="fsNow" aria-live="polite"></span>' +
           '</div>' +
           '<div class="tool-group">' +
             '<button type="button" class="font-btn" id="fontDown" aria-label="Smaller Arabic text">A−</button>' +
@@ -1611,11 +1733,6 @@
         '<section class="card fullsurah" aria-label="Full surah — Surah ' + su.n + '">' +
           '<div class="fs-text" id="fsText" lang="ar" dir="rtl">' + fullHtml + '</div>' +
         '</section>' +
-        '<div class="player-bar" role="group" aria-label="Whole surah playback">' +
-          '<button type="button" class="player-bar-btn" id="fsPlay" aria-label="Play whole surah" aria-pressed="false"></button>' +
-          '<button type="button" class="player-bar-stop" id="fsPlayStop" aria-label="Stop recitation" disabled>' + IC.stop + '</button>' +
-          '<p class="player-bar-label" id="fsNow" aria-live="polite"></p>' +
-        '</div>' +
         '<div class="ayah-list" id="ayahList"  style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' + ayahsHtml + '</div>' +
         '<nav class="reader-end" aria-label="Surah navigation">' +
           (prev ? '<a class="pn" href="surah.html?s=' + prev.n + '"><span class="eyebrow">' + IC.arrowL + ' Previous</span><strong>' + esc(prev.en) + '</strong><span>' + esc(prev.t) + '</span></a>' : '<span class="pn pn-off"></span>') +
@@ -1659,7 +1776,7 @@
       });
     });
     bindPlaylistControls({
-      key: 'surah-' + n, items: fsItems, playBtns: [$('#fsPlay'), $('#fsBarPlay')], stopBtns: [$('#fsPlayStop'), $('#fsBarStop')], nowEl: $('#fsNow'),
+      key: 'surah-' + n, items: fsItems, playBtns: [$('#fsBarPlay')], stopBtns: [$('#fsBarStop')], nowEl: $('#fsNow'),
       startLabel: 'Play whole surah', root: $('#readerRoot'), iconMode: true,
       el: function (i) {
         var verseEl = document.getElementById('ayah-' + (i + 1));
