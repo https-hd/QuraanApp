@@ -21,20 +21,25 @@ Qur’an, Juz’, Surah, Duas, Admin). It has been transformed into a single-pag
   no-JS redirect stubs, so old bookmarks still land on the app.
 
 
-## Asma ul Husna — 99 names audio (topic player + per-name players)
+## Asma ul Husna — 99 names audio (single topic player)
 
-The Names page has **one player at the top** (plays the full reading of all 99 names) and a
-**small play icon on each name card**. The audio is a **local file** at
-`assets/names/asma-ul-husna.mp3` — it plays in the website and the installed PWA alike.
+The Names page has **one player at the top** — a single play/pause + stop control that plays the full
+reading of all 99 names as one file. There is no per-name audio.
 
-To enable offline audio:
+**File to add:** `assets/names/asma-ul-husna.mp3` (e.g. extracted from the YouTube reading).
+The path is already in `sw.js` PRECACHE (and the service worker tolerates a missing file), so once you
+drop the recording in it is cached offline for the website and the installed PWA on the next visit.
 
-1. Place the recording at `assets/names/asma-ul-husna.mp3` (e.g. extracted from the YouTube
-   reading).
-2. Add the path to `PRECACHE` in `sw.js` (one line — see the comment there) and bump `VERSION`.
+If that file is missing, the topic player stays tappable but pressing play shows an
+"Audio is not available yet" toast — nothing breaks.
 
-**If that file is missing**, the topic player and per-name buttons remain tappable, but pressing play
-shows a "Audio is not available yet" toast — nothing breaks, the rest of the app works normally.
+## Layout + Arabic type
+
+- Full site width: **90%** of the viewport (`--container: 90%`; 100% on < 820px).
+- Verse/Surah reading area: **80%** of the site width (`.reader { max-width: 80% }`; 100% on mobile).
+- All Arabic text uses the **AlQuranIndoPak** font (Indo-Pak / Majidi-style Qur'anic script),
+  self-hosted at `assets/fonts/indopak-quran.ttf` and precached by the service worker. Latin text
+  stays on Lora/Inter.
 
 ## Setting up the free backend (Supabase) — syncs duas across your devices
 
@@ -105,6 +110,7 @@ css/styles.css           # all styles (brand palette, mobile bottom nav, etc.)
 js/app.js                # routing + all app logic
 js/data-names.js         # the 99 Names
 js/data-quran.js         # Tanzil Uthmani text (gzip-compressed, decoded at runtime)
+assets/fonts/            # IndoPak Qur'anic font (Arabic) + Lora/Inter (Latin) — self-hosted
 icons/                   # generated brand icons (any + maskable + Apple touch)
 *.html (names/quran/...) # thin redirect stubs → index.html (legacy deep links)
 ```
@@ -113,4 +119,4 @@ icons/                   # generated brand icons (any + maskable + Apple touch)
 
 - The Qur’an text ships as a compressed base64 payload (`data-quran.js`) and is decoded at runtime —
   fully static, no server-side data.
-- Fonts are embedded as base64 (self-contained, offline-friendly).
+- Fonts are self-hosted (Lora/Inter for Latin, AlQuranIndoPak for Arabic) and precached by the service worker.

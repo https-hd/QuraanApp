@@ -7,7 +7,7 @@
  *  - Same-origin assets: cache-first, then network (and cache the result).
  *  - Cross-origin (YouTube thumbnails, media): network-only, no caching.
  */
-const VERSION = 'al-maktabah-v9';
+const VERSION = 'al-maktabah-v10';
 /*
  * Offline audio — Asma ul Husna (99 Names) topic + per-name players
  * ----------------------------------------------------------------
@@ -41,7 +41,8 @@ const PRECACHE = [
   './assets/fonts/inter-latin-400-normal.woff2',
   './assets/fonts/inter-latin-500-normal.woff2',
   './assets/fonts/inter-latin-600-normal.woff2',
-  './assets/fonts/inter-latin-700-normal.woff2'
+  './assets/fonts/inter-latin-700-normal.woff2',
+  './assets/fonts/indopak-quran.ttf'
 ];
 
 self.addEventListener('install', (event) => {
