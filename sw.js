@@ -7,7 +7,7 @@
  *  - Same-origin assets: cache-first, then network (and cache the result).
  *  - Cross-origin (YouTube thumbnails, media): network-only, no caching.
  */
-const VERSION = 'al-maktabah-v5';
+const VERSION = 'al-maktabah-v7';
 const PRECACHE = [
   './',
   './index.html',
@@ -20,7 +20,15 @@ const PRECACHE = [
   './icons/icon-512.png',
   './icons/maskable-512.png',
   './icons/apple-touch-icon.png',
-  './assets/islamic-pattern.jpg'
+  './assets/islamic-pattern.jpg',
+  './assets/fonts/lora-latin-400-normal.woff2',
+  './assets/fonts/lora-latin-500-normal.woff2',
+  './assets/fonts/lora-latin-600-normal.woff2',
+  './assets/fonts/lora-latin-700-normal.woff2',
+  './assets/fonts/inter-latin-400-normal.woff2',
+  './assets/fonts/inter-latin-500-normal.woff2',
+  './assets/fonts/inter-latin-600-normal.woff2',
+  './assets/fonts/inter-latin-700-normal.woff2'
 ];
 
 self.addEventListener('install', (event) => {

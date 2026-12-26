@@ -27,13 +27,14 @@
   }
   function getSelectValue(select, fallback) {
     if (!select) return fallback != null ? fallback : '';
-    try { var v = select.value; if (v != null && v !== '') return v; } catch (e) {}
+    var fb = fallback != null ? fallback : '';
     try {
       var opts = select.options || [];
-      var i = typeof select.selectedIndex === 'number' ? select.selectedIndex : 0;
-      if (opts[i] != null) return opts[i].value != null ? opts[i].value : '';
+      var i = typeof select.selectedIndex === 'number' ? select.selectedIndex : -1;
+      if (i >= 0 && opts[i] != null && opts[i].value != null && opts[i].value !== '') return String(opts[i].value);
     } catch (e) {}
-    return fallback != null ? fallback : '';
+    try { var v = select.value; if (v != null && v !== '') return String(v); } catch (e) {}
+    return fb;
   }
 
   /* Safe storage: sandboxed previews may block localStorage. */
@@ -106,6 +107,8 @@
     check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>',
     lock: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
     plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    play: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8.4 6.1v11.8a.65.65 0 0 0 1 .55l9.4-5.9a.65.65 0 0 0 0-1.1l-9.4-5.9a.65.65 0 0 0-1 .55z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="6.6" y="5" width="3.9" height="14" rx="1.4" fill="currentColor"/><rect x="13.5" y="5" width="3.9" height="14" rx="1.4" fill="currentColor"/></svg>',
     eye: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
     bookmark: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h10a1 1 0 0 1 1 1V20.4l-6-4.4-6 4.4V4.8a1 1 0 0 1 1-1z"/></svg>',
     favStar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.2 6.6 20.1l1-6.1-4.4-4.3 6.1-.9z"/></svg>',
@@ -124,7 +127,7 @@
     quran: null,        /* {surahs:[…]} decoded lazily */
     duas: [],
     duaSource: 'local',
-    settings: Object.assign({ arSize: 2, showTl: true, showEn: true }, store.get('alm_settings', {})),
+    settings: Object.assign({ arSize: 2, showTl: true, showEn: true, qaari: 'Alafasy', speed: 1 }, store.get('alm_settings', {})),
     last: store.get('alm_last', null),
     bookmarks: store.get('alm_bookmarks', []),
     favs: store.get('alm_favs', { surahs: [], names: [], duas: [] }),
@@ -679,7 +682,7 @@
     var duaCount = state.duas.length;
     view.innerHTML =
       '<section class="hero">' +
-        '<div class="hero-bg" aria-hidden="true"><div class="hero-img"></div><div class="hero-stars"></div><div class="hero-wash"></div></div>' +
+        '<div class="hero-bg" aria-hidden="true"><div class="hero-img"></div><div class="hero-wash"></div></div>' +
         '<div class="hero-geo hero-geo-1" aria-hidden="true">' + IC.star8 + '</div>' +
         '<div class="hero-geo hero-geo-2" aria-hidden="true">' + IC.star8 + '</div>' +
         '<div class="hero-geo hero-geo-3" aria-hidden="true">' + IC.star8 + '</div>' +
@@ -1021,7 +1024,46 @@
      SURAH READER
      ------------------------------------------------------------------ */
   var AR_SIZES = [1.55, 1.8, 2.05, 2.35, 2.7];
-  var AYAH_AUDIO_BASE = 'https://everyayah.com/data/Alafasy_128kbps/';
+  /* Qaaris (reciters) on everyayah.com — folder names are verified by other apps' sources. */
+  var QAARIS = [
+    { key: 'Alafasy', name: 'Mishary Rashid Alafasy', folder: 'Alafasy_128kbps' },
+    { key: 'Husary', name: 'Mahmoud Khalil Al-Husary', folder: 'Husary_128kbps' },
+    { key: 'HusaryMuallim', name: 'Abdul Rahman Al-Husary (Muallim)', folder: 'Husary_Muallim_128kbps' },
+    { key: 'MinshawyMurattal', name: 'Minshawy (Murattal)', folder: 'Minshawy_Murattal_128kbps' },
+    { key: 'AbdulBasitMurattal', name: 'Abdul Basit (Murattal)', folder: 'Abdul_Basit_Murattal_192kbps' },
+    { key: 'AbdulBasitMujawwad', name: 'Abdul Basit (Mujawwad)', folder: 'Abdul_Basit_Mujawwad_128kbps' },
+    { key: 'AbdurrahmaanAsSudais', name: 'Abdurrahmaan As-Sudais', folder: 'Abdurrahmaan_As-Sudais_192kbps' },
+    { key: 'AbuBakrAshShaatree', name: 'Abu Bakr Ash-Shaatree', folder: 'Abu_Bakr_Ash-Shaatree_128kbps' },
+    { key: 'NasserAlqatami', name: 'Nasser Alqatami', folder: 'Nasser_Alqatami_128kbps' },
+    { key: 'YasserAdDussary', name: 'Yasser Ad-Dussary', folder: 'Yasser_Ad-Dussary_128kbps' },
+    { key: 'HaniRifai', name: 'Hani Rifai', folder: 'Hani_Rifai_192kbps' },
+    { key: 'Ghamadi', name: 'Saad Al-Ghamadi', folder: 'Ghamadi_40kbps' },
+    { key: 'Hudhaify', name: 'Hudhaify', folder: 'Hudhaify_128kbps' },
+    { key: 'MaherAlMuaiqly', name: 'Maher Al-Muaiqly', folder: 'Maher_AlMuaiqly_64kbps' },
+    { key: 'MinshawyMujawwad', name: 'Minshawy (Mujawwad)', folder: 'Minshawy_Mujawwad_192kbps' },
+    { key: 'MuhammadAyyoub', name: 'Muhammad Ayyoub', folder: 'Muhammad_Ayyoub_128kbps' },
+    { key: 'SaoodAshShuraym', name: 'Saood Ash-Shuraym', folder: 'Saood_ash-Shuraym_128kbps' }
+  ];
+  var PLAY_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+  function qaariFolder() {
+    var k = state.settings && state.settings.qaari;
+    for (var i = 0; i < QAARIS.length; i++) if (QAARIS[i].key === k) return QAARIS[i].folder;
+    return QAARIS[0].folder;
+  }
+  function audioBase() { return 'https://everyayah.com/data/' + qaariFolder() + '/'; }
+  function qaariName() {
+    var k = state.settings && state.settings.qaari;
+    for (var i = 0; i < QAARIS.length; i++) if (QAARIS[i].key === k) return QAARIS[i].name;
+    return QAARIS[0].name;
+  }
+  function getSpeed() {
+    var v = parseFloat(state.settings && state.settings.speed);
+    if (!(v > 0)) return 1;
+    if (v < 0.25) return 0.25;
+    if (v > 2) return 2;
+    return v;
+  }
+  function applySpeed(a) { try { if (a) a.playbackRate = getSpeed(); } catch (e) {} }
   var ayahAudio = null, ayahBtn = null;
   function setPlayLabel(btn, playing) {
     if (!btn) return;
@@ -1038,16 +1080,24 @@
     }
     stopAyahAudio(); stopPlaylist();
     var a = new Audio(btn.getAttribute('data-audio'));
+    applySpeed(a);
     ayahAudio = a; ayahBtn = btn;
     a.addEventListener('play', function () { setPlayLabel(btn, true); });
     a.addEventListener('pause', function () { setPlayLabel(btn, false); });
     a.addEventListener('ended', function () { setPlayLabel(btn, false); });
     a.play().catch(function () { setPlayLabel(btn, false); toast('Could not play this ayah audio.', true); });
   }
+  function playAyahStandalone(url) {
+    stopAyahAudio(); stopPlaylist();
+    var a = new Audio(url); applySpeed(a);
+    ayahAudio = a; ayahBtn = null;
+    a.addEventListener('ended', function () { if (ayahAudio === a) { ayahAudio = null; ayahBtn = null; } });
+    a.play().catch(function () { if (ayahAudio === a) { ayahAudio = null; } toast('Could not play this ayah audio.', true); });
+  }
   /* ------------------------------------------------------------------
      Recitation playlist (plays ayah audio one after another)
      ------------------------------------------------------------------ */
-  function audioUrl(sn, an) { return AYAH_AUDIO_BASE + String(sn).padStart(3, '0') + String(an).padStart(3, '0') + '.mp3'; }
+  function audioUrl(sn, an) { return audioBase() + String(sn).padStart(3, '0') + String(an).padStart(3, '0') + '.mp3'; }
   var playlist = null;
   function stopPlaylist() {
     var p = playlist; if (!p) return;
@@ -1060,7 +1110,7 @@
     if (i >= p.items.length) { stopPlaylist(); return; }
     p.idx = i; p.paused = false;
     if (p.ui.onIndex) p.ui.onIndex(i);
-    var a = new Audio(p.items[i].url); p.audio = a;
+    var a = new Audio(p.items[i].url); p.audio = a; applySpeed(a);
     a.onended = function () { playlistAt(p, i + 1); };
     a.onerror = function () { if (playlist === p) { toast('Could not load the recitation. Check your connection.', true); stopPlaylist(); } };
     a.play().catch(function () { if (playlist === p) { toast('Could not play the recitation.', true); stopPlaylist(); } });
@@ -1083,14 +1133,156 @@
       var el = o.el(i);
       if (el) { el.classList.add('is-now'); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
     };
-    var ui = {
-      onIndex: function (i) { o.playBtn.textContent = 'Pause'; o.stopBtn.disabled = false; o.nowEl.textContent = o.label(i); mark(i); },
-      onPause: function () { o.playBtn.textContent = 'Resume'; },
-      onResume: function () { o.playBtn.textContent = 'Pause'; },
-      onStop: function () { o.playBtn.textContent = o.startLabel; o.stopBtn.disabled = true; o.nowEl.textContent = ''; mark(-1); }
+    var setPlay = function (playing) {
+      if (o.iconMode) {
+        o.playBtn.innerHTML = playing ? IC.pause : IC.play;
+        o.playBtn.setAttribute('aria-label', playing ? 'Pause recitation' : (o.startLabel || 'Play'));
+        o.playBtn.setAttribute('aria-pressed', String(playing));
+      } else {
+        o.playBtn.textContent = playing ? 'Pause' : o.startLabel;
+      }
     };
+    var ui = {
+      onIndex: function (i) { setPlay(true); o.nowEl.textContent = o.label(i); if (o.stopBtn) o.stopBtn.disabled = false; mark(i); },
+      onPause: function () { setPlay(false); },
+      onResume: function () { setPlay(true); },
+      onStop: function () { setPlay(false); if (o.stopBtn) o.stopBtn.disabled = true; o.nowEl.textContent = ''; mark(-1); }
+    };
+    if (o.iconMode && o.playBtn) { setPlay(false); }
     o.playBtn.addEventListener('click', function () { togglePlaylist(o.key, o.items, ui); });
-    o.stopBtn.addEventListener('click', function () { stopPlaylist(); });
+    if (o.stopBtn) o.stopBtn.addEventListener('click', function () { stopPlaylist(); });
+  }
+
+  /* ------------------------------------------------------------------
+     Qaari + playback-speed selects (shared by surah and juz readers)
+     ------------------------------------------------------------------ */
+  function qaariSpeedHtml() {
+    var qOpts = QAARIS.map(function (q) {
+      return '<option value="' + q.key + '"' + (q.key === state.settings.qaari ? ' selected' : '') + '>' + esc(q.name) + '</option>';
+    }).join('');
+    var sOpts = PLAY_SPEEDS.map(function (v) {
+      return '<option value="' + v + '"' + (Math.abs(v - getSpeed()) < 0.001 ? ' selected' : '') + '>' + v + '×</option>';
+    }).join('');
+    return '<div class="tool-group">' +
+      '<label class="jump" for="qaariSel"><span>Qaari</span>' +
+        '<select id="qaariSel" class="select" aria-label="Recitation voice">' + qOpts + '</select>' +
+      '</label>' +
+      '<label class="jump" for="speedSel"><span>Speed</span>' +
+        '<select id="speedSel" class="select" aria-label="Playback speed">' + sOpts + '</select>' +
+      '</label>' +
+    '</div>';
+  }
+  function bindQaariSpeedControls() {
+    var sel = $('#qaariSel');
+    if (sel) sel.addEventListener('change', function () {
+      state.settings.qaari = getSelectValue(sel, QAARIS[0].key);
+      store.set('alm_settings', state.settings);
+      toast('Voice: ' + qaariName());
+    });
+    var sp = $('#speedSel');
+    if (sp) sp.addEventListener('change', function () {
+      var v = parseFloat(getSelectValue(sp, '1'));
+      state.settings.speed = v > 0 ? v : 1;
+      store.set('alm_settings', state.settings);
+      if (ayahAudio) applySpeed(ayahAudio);
+      if (playlist && playlist.audio) applySpeed(playlist.audio);
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     Long-press on a verse in full mode — bookmark/listen/dua popover
+     ------------------------------------------------------------------ */
+  var lpPopover = null, lpCleanup = null;
+  function closeLongPressPopover() {
+    if (lpPopover) { lpPopover.remove(); lpPopover = null; }
+    if (lpCleanup) { lpCleanup(); lpCleanup = null; }
+  }
+  function openVersePopover(verseEl, opts) {
+    closeLongPressPopover();
+    var pop = document.createElement('div');
+    pop.className = 'lp-popover';
+    pop.setAttribute('role', 'menu');
+    pop.setAttribute('aria-label', opts.title);
+    var title = document.createElement('p');
+    title.className = 'lp-title';
+    title.textContent = opts.title || 'Verse';
+    pop.appendChild(title);
+    function addBtn(icon, label, onClick) {
+      if (!onClick) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lp-btn';
+      b.innerHTML = icon + '<span>' + esc(label) + '</span>';
+      b.addEventListener('click', function () {
+        closeLongPressPopover();
+        if (onClick) onClick();
+      });
+      pop.appendChild(b);
+    }
+    addBtn(IC.play, opts.listenLabel || 'Listen', opts.onListen);
+    addBtn(IC.bookmark, opts.bookmarkLabel || 'Bookmark this ayah', opts.onBookmark);
+    if (opts.onAddDua) addBtn(IC.heart, opts.addDuaLabel || 'Add as dua', opts.onAddDua);
+    document.body.appendChild(pop);
+    lpPopover = pop;
+    var r = verseEl.getBoundingClientRect();
+    pop.style.visibility = 'hidden';
+    pop.style.position = 'fixed';
+    pop.style.left = '0px';
+    pop.style.top = '0px';
+    var pw = pop.offsetWidth || 220, ph = pop.offsetHeight || 140;
+    var vw = window.innerWidth || document.documentElement.clientWidth || 800;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 700;
+    var left = Math.min(Math.max(10, r.left + r.width / 2 - pw / 2), Math.max(10, vw - pw - 10));
+    var top = r.bottom + 10;
+    if (top + ph > vh - 12) top = Math.max(10, r.top - ph - 10);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    pop.style.visibility = '';
+    function outside(e) { if (pop && !pop.contains(e.target)) closeLongPressPopover(); }
+    function onKey(e) { if (e.key === 'Escape') closeLongPressPopover(); }
+    function onScroll() { closeLongPressPopover(); }
+    document.addEventListener('click', outside, true);
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll, true);
+    lpCleanup = function () {
+      document.removeEventListener('click', outside, true);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll, true);
+    };
+  }
+  function bindVerseLongPress(scope, optsFactory) {
+    $$('.fs-ay', scope).forEach(function (el) {
+      var timer = null, startX = 0, startY = 0, fired = false, active = false;
+      function cancel() { active = false; if (timer) { clearTimeout(timer); timer = null; } }
+      el.addEventListener('pointerdown', function (e) {
+        fired = false;
+        if (e.button != null && e.button !== 0) return;
+        startX = e.clientX; startY = e.clientY;
+        active = true;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () {
+          if (!active) return;
+          var opts = optsFactory(el);
+          fired = true;
+          if (timer) { clearTimeout(timer); timer = null; }
+          active = false;
+          if (!opts || (!opts.onListen && !opts.onBookmark && !opts.onAddDua)) return;
+          closeLongPressPopover();
+          if (navigator.vibrate) { try { navigator.vibrate(25); } catch (e2) {} }
+          openVersePopover(el, opts);
+        }, 480);
+      });
+      el.addEventListener('pointermove', function (e) {
+        if (!active) return;
+        if (Math.abs((e.clientX || 0) - startX) > 12 || Math.abs((e.clientY || 0) - startY) > 12) cancel();
+      });
+      el.addEventListener('pointerup', cancel);
+      el.addEventListener('pointercancel', cancel);
+      el.addEventListener('pointerleave', cancel);
+      el.addEventListener('contextmenu', function (e) { if (fired || active) e.preventDefault(); });
+    });
   }
 
   /* ------------------------------------------------------------------
@@ -1140,7 +1332,7 @@
     var sizeIdx = Math.max(0, Math.min(AR_SIZES.length - 1, state.settings.arSize));
     var showTl = state.settings.showTl, showEn = state.settings.showEn;
     var fullMode = appParams().get('view') !== 'verses';   /* full juz’ by default */
-    var items = [], body = '', fullBody = '', total = 0;
+    var items = [], body = '', fullBody = '', total = 0, fullVerseMeta = [];
     segs.forEach(function (sg) {
       var su = sg.su;
       /* verse-by-verse body */
@@ -1163,6 +1355,7 @@
           '<button type="button" class="ayah-play" data-play="' + k + '" data-audio="' + url + '" aria-label="Listen to ayah ' + su.n + ':' + a + '">Listen</button>' +
         '</article>';
         fullBody += '<span class="fs-ay jz-ay" data-fs="' + k + '">' + esc(su.a[idx]) + '<span class="fs-num">' + a + '</span></span> ';
+        fullVerseMeta.push({ n: su.n, a: a, ar: su.en, arc: su.ar });
         total++;
       }
       body += '</section>';
@@ -1191,26 +1384,43 @@
               '<button type="button" data-rv="full"' + (fullMode ? ' class="is-on"' : '') + '>Full juz’</button>' +
             '</div>' +
           '</div>' +
-          '<div class="tool-group">' +
-            '<button type="button" class="btn btn-primary btn-sm" id="jzPlay">Play whole juz’</button>' +
-            '<button type="button" class="btn btn-outline btn-sm" id="jzStop" disabled>Stop</button>' +
-          '</div>' +
+          qaariSpeedHtml() +
         '</div>' +
         '<p class="fs-now" id="jzNow" aria-live="polite"></p>' +
-        '<section class="card fullsurah" aria-labelledby="jzTitle">' +
-          '<div class="fs-surah-head-all"><p class="eyebrow">Juz’ ' + j + ' · whole text</p></div>' +
+        '<section class="card fullsurah" aria-label="Full juz — Juz’ ' + j + '">' +
           '<div class="fs-text" id="jzText" lang="ar" dir="rtl">' + fullBody + '</div>' +
         '</section>' +
+        '<button type="button" class="miniplay" id="jzPlay" aria-label="Play whole juz’" aria-pressed="false"></button>' +
         '<div id="juzBody">' + body + '</div>' +
       '</div>';
     var root = $('#readerRoot');
+    bindQaariSpeedControls();
     $$('[data-rv]').forEach(function (b) {
       b.addEventListener('click', function () {
         var full = b.getAttribute('data-rv') === 'full';
         root.classList.toggle('is-full', full);
         $$('[data-rv]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
         try { history.replaceState(null, '', '#/juz?j=' + j + (full ? '' : '&view=verses')); } catch (err) {}
+        try { stopPlaylist(); } catch (e) {}
       });
+    });
+    /* long-press a verse in full mode — listen / bookmark / dua */
+    var jzText = $('#jzText');
+    if (jzText) bindVerseLongPress(jzText, function (el) {
+      var k = parseInt(el.getAttribute('data-fs'), 10);
+      var meta = fullVerseMeta[k];
+      if (!meta) return null;
+      return {
+        title: 'Juz’ ' + j + ' · Surah ' + meta.n + ':' + meta.a,
+        listenLabel: 'Listen to ayah ' + meta.a,
+        bookmarkLabel: 'Bookmark ayah ' + meta.a,
+        onListen: function () { playAyahStandalone(audioUrl(meta.n, meta.a)); },
+        onBookmark: function () {
+          addBookmark('surah', { s: meta.n, a: meta.a, label: 'Surah ' + meta.n + ' · ' + meta.ar + ' — Ayah ' + meta.a });
+          toast('Bookmarked ayah ' + meta.a + ' of Surah ' + meta.n + '.');
+        },
+        onAddDua: function () { openAyahDuaForm(meta.n, meta.a); }
+      };
     });
     var bkBtn = $('#jzBkBtn');
     if (bkBtn) bkBtn.addEventListener('click', function () {
@@ -1218,8 +1428,8 @@
       toast("Juz' " + j + ' bookmarked.');
     });
     bindPlaylistControls({
-      key: 'juz-' + j, items: items, playBtn: $('#jzPlay'), stopBtn: $('#jzStop'), nowEl: $('#jzNow'),
-      startLabel: 'Play whole juz’', root: $('#juzBody'),
+      key: 'juz-' + j, items: items, playBtn: $('#jzPlay'), nowEl: $('#jzNow'),
+      startLabel: 'Play whole juz’', root: $('#readerRoot'), iconMode: true,
       el: function (i) {
         var verseEl = document.getElementById('jy-' + i);
         if (verseEl && !$('#readerRoot').classList.contains('is-full')) return verseEl;
@@ -1311,7 +1521,7 @@
         (su.tr[idx] ? '<p class="ayah-tl" lang="en">' + esc(su.tr[idx]) + '</p>' : '') +
         '<p class="ayah-en">' + esc(su.e[idx]) + '</p>' +
         '<div class="ayah-acts">' +
-          '<button type="button" class="ayah-play" data-play="' + num + '" data-audio="' + AYAH_AUDIO_BASE + String(su.n).padStart(3, '0') + String(num).padStart(3, '0') + '.mp3" aria-label="Listen to ayah ' + num + '">Listen</button>' +
+          '<button type="button" class="ayah-play" data-play="' + num + '" data-audio="' + audioUrl(su.n, num) + '" aria-label="Listen to ayah ' + num + '">Listen</button>' +
           '<button type="button" class="ayah-bookmark" data-bookmark="' + num + '" title="Bookmark this ayah" aria-label="Bookmark ayah ' + num + '">' + IC.bookmark + ' Bookmark</button>' +
           '<button type="button" class="ayah-dua" data-add-dua="' + num + '" title="Add this ayah as a dua" aria-label="Add ayah ' + num + ' as a dua">' + IC.heart + ' Add as dua</button>' +
         '</div>' +
@@ -1371,13 +1581,13 @@
             '</label>' +
             '<button type="button" class="btn btn-gold btn-sm" id="bkAyahBtn">' + IC.bookmark + ' Save</button>' +
           '</div>' +
+          qaariSpeedHtml() +
         '</div>' +
-        '<section class="card fullsurah" aria-labelledby="fsTitle">' +
-          '<div class="fs-head"><div><p class="eyebrow">Whole surah</p><h2 class="fs-title" id="fsTitle">Full surah</h2></div>' +
-          '<div class="fs-actions"><button type="button" class="btn btn-primary btn-sm" id="fsPlay">Play whole surah</button><button type="button" class="btn btn-outline btn-sm" id="fsStop" disabled>Stop</button></div></div>' +
+        '<section class="card fullsurah" aria-label="Full surah — Surah ' + su.n + '">' +
           '<p class="fs-now" id="fsNow" aria-live="polite"></p>' +
           '<div class="fs-text" id="fsText" lang="ar" dir="rtl">' + fullHtml + '</div>' +
         '</section>' +
+        '<button type="button" class="miniplay" id="fsPlay" aria-label="Play whole surah" aria-pressed="false"></button>' +
         '<div class="ayah-list" id="ayahList"  style="--ar-size:' + AR_SIZES[sizeIdx] + 'rem">' + ayahsHtml + '</div>' +
         '<nav class="reader-end" aria-label="Surah navigation">' +
           (prev ? '<a class="pn" href="surah.html?s=' + prev.n + '"><span class="eyebrow">' + IC.arrowL + ' Previous</span><strong>' + esc(prev.en) + '</strong><span>' + esc(prev.t) + '</span></a>' : '<span class="pn pn-off"></span>') +
@@ -1411,16 +1621,18 @@
       root.classList.toggle('hide-en', !state.settings.showEn);
       this.classList.toggle('is-on', state.settings.showEn); this.setAttribute('aria-pressed', state.settings.showEn);
     });
+    bindQaariSpeedControls();
     $$('[data-rv]').forEach(function (b) {
       b.addEventListener('click', function () {
         var full = b.getAttribute('data-rv') === 'full';
         root.classList.toggle('is-full', full);
         $$('[data-rv]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        try { stopPlaylist(); } catch (e) {}
       });
     });
     bindPlaylistControls({
-      key: 'surah-' + n, items: fsItems, playBtn: $('#fsPlay'), stopBtn: $('#fsStop'), nowEl: $('#fsNow'),
-      startLabel: 'Play whole surah', root: $('#fsText'),
+      key: 'surah-' + n, items: fsItems, playBtn: $('#fsPlay'), nowEl: $('#fsNow'),
+      startLabel: 'Play whole surah', root: $('#fsText'), iconMode: true,
       el: function (i) { return document.querySelector('#fsText .fs-ay[data-fs="' + (i + 1) + '"]'); },
       label: function (i) { return 'Playing ayah ' + (i + 1) + ' of ' + fsItems.length; }
     });
@@ -1465,6 +1677,24 @@
       var a = (state.last && state.last.s === n) ? (state.last.a || 1) : 1;
       addBookmark('surah', { s: n, a: a, label: 'Surah ' + su.n + ' · ' + esc(su.en) + ' — Ayah ' + a });
       toast('Bookmark added — Surah ' + su.n + ' · Ayah ' + a + '.');
+    });
+
+    /* long-press a verse in full mode — listen / bookmark / dua */
+    var fsText = $('#fsText');
+    if (fsText) bindVerseLongPress(fsText, function (el) {
+      var num = parseInt(el.getAttribute('data-fs'), 10);
+      if (!(num >= 1 && num <= su.c)) return {};
+      return {
+        title: 'Surah ' + su.n + ' · Ayah ' + num,
+        listenLabel: 'Listen to ayah ' + num,
+        bookmarkLabel: 'Bookmark ayah ' + num,
+        onListen: function () { playAyahStandalone(audioUrl(su.n, num)); },
+        onBookmark: function () {
+          addBookmark('surah', { s: n, a: num, label: 'Surah ' + su.n + ' · ' + su.en + ' — Ayah ' + num });
+          toast('Bookmarked ayah ' + num + ' of Surah ' + su.n + '.');
+        },
+        onAddDua: function () { openAyahDuaForm(n, num); }
+      };
     });
 
     /* track the ayah being read (verse mode) */
@@ -2230,9 +2460,14 @@
       e.stopPropagation();
       if (menu.hidden) open(); else close();
     });
-    menu.addEventListener('click', function (e) { e.stopPropagation(); });
     menu.addEventListener('click', function (e) {
-      if (e.target.closest && e.target.closest('.more-item')) close();
+      var item = e.target.closest ? e.target.closest('.more-item') : null;
+      if (!item) return;
+      e.stopPropagation();
+      e.preventDefault();
+      close();
+      var href = item.getAttribute('href');
+      if (href) go(href);
     });
     document.addEventListener('click', function (e) {
       if (!menu.hidden && !(e.target.closest && e.target.closest('.more-wrap'))) close();
