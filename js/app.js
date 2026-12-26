@@ -857,14 +857,15 @@
       if (namesAudio === a) namesAudio = null;
       paintNamesPlayUI();
     };
-    a.onerror = function () {
+    var audioErrNotified = false;
+    function notifyAudioError() {
+      if (audioErrNotified) return;
+      audioErrNotified = true;
       if (namesAudio === a) { namesAudio = null; namesPlaying = false; paintNamesPlayUI(); }
       toast('Audio is not available yet — add the Asma ul Husna recording to the site.', true);
-    };
-    a.play().catch(function () {
-      if (namesAudio === a) { namesAudio = null; namesPlaying = false; paintNamesPlayUI(); }
-      toast('Audio is not available yet — add the Asma ul Husna recording to the site.', true);
-    });
+    }
+    a.onerror = notifyAudioError;
+    a.play().catch(notifyAudioError);
     paintNamesPlayUI();
   }
 
@@ -890,7 +891,7 @@
             '<input id="nameSearch" type="search" placeholder="Search by name or meaning…" autocomplete="off" value="' + esc(state.ui.namesQ) + '" /></label>' +
           '<div class="toolbar-right"><span class="count" id="namesCount"></span></div>' +
         '</div>' +
-        '<div class="names-grid" id="namesGrid"></div>' +
+        '<div class="names-grid" id="namesGrid" dir="rtl"></div>' +
         '<p class="name-note">Listed in the order narrated in Jami‘ at-Tirmidhi. Meanings are simplified for easy reading.</p>' +
       '</div>';
     fillNamesGrid();
@@ -1024,7 +1025,7 @@
           '<span class="count" id="surahCount"></span>' +
         '</div>' +
       '</div>' +
-      '<div class="surah-grid" id="surahGrid"></div>';
+      '<div class="surah-grid" id="surahGrid" dir="rtl"></div>';
     bindSurahFilterButtons();
     var grid = $('#surahGrid');
     if (grid && !grid.dataset.favBound) {
