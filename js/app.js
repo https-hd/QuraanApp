@@ -1133,6 +1133,8 @@
     playlistAt(playlist, 0);
   }
   function bindPlaylistControls(o) {
+    var playBtns = o.playBtns || [o.playBtn];
+    var stopBtns = o.stopBtns || [o.stopBtn];
     var mark = function (i) {
       $$('.is-now', o.root).forEach(function (e) { e.classList.remove('is-now'); });
       if (i < 0) return;
@@ -1140,23 +1142,29 @@
       if (el) { el.classList.add('is-now'); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
     };
     var setPlay = function (playing) {
-      if (o.iconMode) {
-        o.playBtn.innerHTML = playing ? IC.pause : IC.play;
-        o.playBtn.setAttribute('aria-label', playing ? 'Pause recitation' : (o.startLabel || 'Play'));
-        o.playBtn.setAttribute('aria-pressed', String(playing));
-      } else {
-        o.playBtn.textContent = playing ? 'Pause' : o.startLabel;
-      }
+      playBtns.forEach(function (b) {
+        if (!b) return;
+        if (o.iconMode) {
+          b.innerHTML = playing ? IC.pause : IC.play;
+          b.setAttribute('aria-label', playing ? 'Pause recitation' : (o.startLabel || 'Play'));
+          b.setAttribute('aria-pressed', String(playing));
+        } else {
+          b.textContent = playing ? 'Pause' : o.startLabel;
+        }
+      });
+    };
+    var setStopDisabled = function (d) {
+      stopBtns.forEach(function (b) { if (b) b.disabled = d; });
     };
     var ui = {
-      onIndex: function (i) { setPlay(true); o.nowEl.textContent = o.label(i); if (o.stopBtn) o.stopBtn.disabled = false; mark(i); },
-      onPause: function () { setPlay(false); if (o.stopBtn) o.stopBtn.disabled = false; },
+      onIndex: function (i) { setPlay(true); o.nowEl.textContent = o.label(i); setStopDisabled(false); mark(i); },
+      onPause: function () { setPlay(false); setStopDisabled(false); },
       onResume: function () { setPlay(true); },
-      onStop: function () { setPlay(false); if (o.stopBtn) o.stopBtn.disabled = true; o.nowEl.textContent = ''; mark(-1); }
+      onStop: function () { setPlay(false); setStopDisabled(true); o.nowEl.textContent = ''; mark(-1); }
     };
-    if (o.iconMode && o.playBtn) { setPlay(false); }
-    o.playBtn.addEventListener('click', function () { togglePlaylist(o.key, o.items, ui); });
-    if (o.stopBtn) o.stopBtn.addEventListener('click', function () { stopPlaylist(); });
+    if (o.iconMode && playBtns[0]) { setPlay(false); }
+    playBtns.forEach(function (b) { if (b) b.addEventListener('click', function () { togglePlaylist(o.key, o.items, ui); }); });
+    stopBtns.forEach(function (b) { if (b) b.addEventListener('click', function () { stopPlaylist(); }); });
   }
 
   /* ------------------------------------------------------------------
@@ -1384,6 +1392,10 @@
           '<p class="surah-head-en"><strong>' + esc(f.su.en) + ' ' + f.su.n + ':' + f.from + '</strong> — <strong>' + esc(l.su.en) + ' ' + l.su.n + ':' + l.to + '</strong></p>' +
         '</header>' +
         '<div class="card reader-tools" role="toolbar" aria-label="Reading options">' +
+          '<div class="tool-group player-grp" role="group" aria-label="Whole juz playback">' +
+            '<button type="button" class="player-tgl" id="jzBarPlay" aria-label="Play whole juz’" aria-pressed="false"></button>' +
+            '<button type="button" class="player-sto" id="jzBarStop" aria-label="Stop recitation" disabled>' + IC.stop + '</button>' +
+          '</div>' +
           '<div class="tool-group">' +
             '<div class="seg" role="group" aria-label="Reading layout">' +
               '<button type="button" data-rv="verses"' + (fullMode ? '' : ' class="is-on"') + '>Verse by verse</button>' +
@@ -1437,7 +1449,7 @@
       toast("Juz' " + j + ' bookmarked.');
     });
     bindPlaylistControls({
-      key: 'juz-' + j, items: items, playBtn: $('#jzPlay'), nowEl: $('#jzNow'), stopBtn: $('#jzPlayStop'),
+      key: 'juz-' + j, items: items, playBtns: [$('#jzPlay'), $('#jzBarPlay')], stopBtns: [$('#jzPlayStop'), $('#jzBarStop')], nowEl: $('#jzNow'),
       startLabel: 'Play whole juz’', root: $('#readerRoot'), iconMode: true,
       el: function (i) {
         var verseEl = document.getElementById('jy-' + i);
@@ -1564,6 +1576,10 @@
         '</header>' +
         (n !== 1 && n !== 9 ? '<div class="basmala" lang="ar" dir="rtl">' + BASMALA + '</div>' : '') +
         '<div class="card reader-tools" role="toolbar" aria-label="Reading options">' +
+          '<div class="tool-group player-grp" role="group" aria-label="Whole surah playback">' +
+            '<button type="button" class="player-tgl" id="fsBarPlay" aria-label="Play whole surah" aria-pressed="false"></button>' +
+            '<button type="button" class="player-sto" id="fsBarStop" aria-label="Stop recitation" disabled>' + IC.stop + '</button>' +
+          '</div>' +
           '<div class="tool-group">' +
             '<button type="button" class="font-btn" id="fontDown" aria-label="Smaller Arabic text">A−</button>' +
             '<span class="fs-dots" id="fsDots" aria-hidden="true">' + AR_SIZES.map(function (_, i2) { return '<i class="' + (i2 === sizeIdx ? 'on' : '') + '"></i>'; }).join('') + '</span>' +
@@ -1643,7 +1659,7 @@
       });
     });
     bindPlaylistControls({
-      key: 'surah-' + n, items: fsItems, playBtn: $('#fsPlay'), nowEl: $('#fsNow'), stopBtn: $('#fsPlayStop'),
+      key: 'surah-' + n, items: fsItems, playBtns: [$('#fsPlay'), $('#fsBarPlay')], stopBtns: [$('#fsPlayStop'), $('#fsBarStop')], nowEl: $('#fsNow'),
       startLabel: 'Play whole surah', root: $('#readerRoot'), iconMode: true,
       el: function (i) {
         var verseEl = document.getElementById('ayah-' + (i + 1));
